@@ -13,9 +13,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "skills", "sapwood", "scripts"))
 
 import _common as c  # noqa: E402
+import obsidian  # noqa: E402
 
-COLOURS = {"pinned": "#E9A83A", "hot": "#6FCB8F", "warm": "#3E9A64", "cold": "#2E6E4D", "archive": "#7A6A58",
-           "quarantined": "#E0614F", "hub": "#9C7A4A"}
+COLOURS = {q.strip("[]").split(":")[1]: "#%06X" % rgb for q, rgb in obsidian.GROUPS}
+COLOURS["hub"] = "#%06X" % obsidian.HUB_COLOUR
 W, H = 1200, 720
 
 
@@ -76,26 +77,33 @@ def main(vault, out):
     xs = [p[0] for p in pos.values()]
     ys = [p[1] for p in pos.values()]
     sx = (W - 120) / (max(xs) - min(xs))
-    sy = (H - 120) / (max(ys) - min(ys))
+    sy = (H - 170) / (max(ys) - min(ys))
     s = min(sx, sy)
     cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
 
     def xy(n):
-        return W / 2 + (pos[n][0] - cx) * s, H / 2 + (pos[n][1] - cy) * s
+        return W / 2 + (pos[n][0] - cx) * s, (H - 50) / 2 + (pos[n][1] - cy) * s
 
+    font = 'font-family="Segoe UI, system-ui, sans-serif"'
     parts = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d">' % (W, H, W, H),
-             '<rect width="100%" height="100%" fill="#2A1F17"/>']
+             '<rect width="100%" height="100%" fill="#1E1E1E"/>']  # Obsidian's dark graph background
     for a, b in edges:
         if a in pos and b in pos:
             (x1, y1), (x2, y2) = xy(a), xy(b)
-            parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#4A3828" stroke-width="1.2"/>'
+            parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#3C3C3C" stroke-width="1.2"/>'
                          % (x1, y1, x2, y2))
     for n in sorted(nodes, key=lambda n: size[n]):
         x, y = xy(n)
         parts.append('<circle cx="%.1f" cy="%.1f" r="%d" fill="%s"/>' % (x, y, size[n], colour[n]))
         if n.startswith("topic:"):
-            parts.append('<text x="%.1f" y="%.1f" fill="#B5A48A" font-family="IBM Plex Sans, Segoe UI, sans-serif" '
-                         'font-size="15" text-anchor="middle">%s</text>' % (x, y - 20, n[6:]))
+            parts.append('<text x="%.1f" y="%.1f" fill="#C8C8C8" %s font-size="15" text-anchor="middle">%s</text>'
+                         % (x, y - 20, font, n[6:]))
+    x0 = 40
+    for label, key in (("pinned", "pinned"), ("hot", "hot"), ("warm", "warm"), ("cold", "cold"), ("archive", "archive"),
+                       ("waiting for review", "quarantined"), ("topic hub", "hub")):
+        parts.append('<circle cx="%d" cy="%d" r="7" fill="%s"/>' % (x0, H - 28, COLOURS[key]))
+        parts.append('<text x="%d" y="%d" fill="#C8C8C8" %s font-size="15">%s</text>' % (x0 + 14, H - 23, font, label))
+        x0 += 44 + 8 * len(label)
     parts.append("</svg>")
     with open(out, "w", encoding="utf-8") as fh:
         fh.write("\n".join(parts))

@@ -22,9 +22,9 @@
   <a class="brand" href="./" aria-label="Sapwood home"><img src="assets/logo.svg" alt="" width="30" height="30"><span>Sapwood</span></a>
   <nav aria-label="Sections">
     <a href="#story">How it works</a>
+    <a href="#start">Get started</a>
+    <a href="#daily">Day to day</a>
     <a href="#numbers">Numbers</a>
-    <a href="#packs">Packs</a>
-    <a href="#install">Install</a>
     <a class="gh" href="https://github.com/SanyamWadhwa07/sapwood">GitHub</a>
   </nav>
 </header>
@@ -44,7 +44,7 @@
             <button type="button" class="copy">Copy</button>
           </div>
           <div class="actions">
-            <a class="btn primary" href="#install">Install in two minutes</a>
+            <a class="btn primary" href="#start">Get started in five steps</a>
             <a class="btn" href="https://github.com/SanyamWadhwa07/sapwood">Read the code</a>
           </div>
           <p class="scroll-hint">Scroll, and watch three memories become one</p>
@@ -90,10 +90,73 @@
   <p class="wide">A real run on one machine. Codex writes a test that mocks Stripe. Claude Code saves the team's rule
     to Sapwood once. A fresh Codex session reads that note and writes the test against stripe-mock instead.</p>
   <figure class="shot">
-    <video src="assets/demo.mp4" poster="assets/demo-poster.jpg" muted loop playsinline controls preload="metadata"
+    <video src="assets/demo.mp4" poster="assets/demo-poster.jpg" loop playsinline controls preload="metadata"
       width="1280" height="720" aria-label="Codex before and after Claude Code saves a rule to Sapwood"></video>
     <figcaption>Commands and output from the session logs, trimmed for length, not edited.</figcaption>
   </figure>
+</section>
+
+<section class="band" id="start">
+  <h2>Get started</h2>
+  <p class="wide">Five steps, about five minutes. You need Python 3.8 or newer. Obsidian is optional; it is how you
+    browse the notes.</p>
+  <ol class="steps">
+    <li><h3>Install the skill</h3>
+      <div class="cmd" data-copy="npx skills add SanyamWadhwa07/sapwood"><code><span class="prompt" aria-hidden="true">$</span> npx skills add SanyamWadhwa07/sapwood</code><button type="button" class="copy">Copy</button></div>
+      <p>Or, in Claude Code, <code>/plugin marketplace add SanyamWadhwa07/sapwood</code> and then
+        <code>/plugin install sapwood@sapwood</code>. Or <a href="https://github.com/SanyamWadhwa07/sapwood/releases/latest/download/sapwood-skill.zip">download the skill</a>
+        and unzip the <code>sapwood</code> folder into your agent's skills folder.</p></li>
+    <li><h3>Ask your agent to set it up</h3>
+      <p>Open Claude Code, Codex or Antigravity and type <code>set up sapwood</code>. It asks four questions in one
+        message:</p>
+      <dl class="qa">
+        <div><dt>Where should memory live?</dt><dd>A new vault, say <code>D:\Agent Memory</code>, or a folder in a vault
+          you already have.</dd></div>
+        <div><dt>How often should it tidy up?</dt><dd><code>daily</code>, or every <code>session</code>,
+          <code>hourly</code>, or an interval such as <code>8h</code>.</dd></div>
+        <div><dt>Which theme and plugins?</dt><dd>For a new vault: <code>coder</code>, <code>forest</code>,
+          <code>paper</code>, <code>bare</code> or <code>none</code>.</dd></div>
+        <div><dt>Which tools should share it?</dt><dd>Any of Claude Code, Codex and Antigravity.</dd></div>
+      </dl></li>
+    <li><h3>Check the changes, then say yes</h3>
+      <p>The agent shows a diff of every file setup would change, such as your Claude Code settings and Codex hooks.
+        Nothing is written until you say yes. Each file is backed up first, and uninstall removes exactly what setup
+        added.</p></li>
+    <li><h3>Start a new session</h3>
+      <p>Memory loads when a session starts, so open a new one in each tool. In Codex, approve Sapwood's hooks once
+        with <code>/hooks</code>. To check, ask the agent "what is in my Sapwood memory?"</p></li>
+    <li><h3>Bring your old memory</h3>
+      <p>Optional. Used Claude Code's memory before? Say "import my Claude Code memory into sapwood". It shows how many
+        notes it would copy, and copies them when you agree. Your originals stay where they are.</p></li>
+  </ol>
+</section>
+
+<section class="band" id="daily">
+  <h2>Then you just work</h2>
+  <p class="wide">Nothing to run day to day. This is what using it looks like.</p>
+  <div class="facts days">
+    <div><h3>Teach it once</h3>
+      <p class="say">"Remember: we deploy Monday to Thursday, never on Friday."</p>
+      <p>The agent saves a note to your vault.</p></div>
+    <div><h3>Use it anywhere</h3>
+      <p>Start a new session in Codex. A note saved lately is usually in its index from the first message, and the
+        rest come up when it searches or when your prompt clearly matches one.</p></div>
+    <div><h3>Ask what it knows</h3>
+      <p class="say">"What do you remember about deploys?"</p>
+      <p>The agent searches memory and opens the matching note.</p></div>
+    <div><h3>Browse it in Obsidian</h3>
+      <p>Every note is a Markdown file you can read and edit. The graph colours notes by tier, and
+        <code>Sapwood.base</code> lists what is loaded now.</p></div>
+    <div><h3>Let held notes in</h3>
+      <p>A note saved after the agent read a web page waits for you. <code>sapwood review</code> shows it, and
+        <code>sapwood approve &lt;name&gt;</code> lets agents use it.</p></div>
+    <div><h3>Check on it</h3>
+      <p><code>sapwood doctor</code> checks every part of the install and says what to fix.
+        <code>Sapwood Activity.md</code> shows which agents used memory this week.</p></div>
+  </div>
+  <p class="req">The <code>sapwood</code> command is a shortcut you make once. On macOS or Linux:
+    <code>alias sapwood="python3 ~/.sapwood/bin/sapwood.py"</code>. In Windows PowerShell:
+    <code>function sapwood { py -3 "$HOME\.sapwood\bin\sapwood.py" @args }</code>.</p>
 </section>
 
 <section class="band" id="how">
@@ -144,8 +207,10 @@
         ordinary coding prompts got anything. When it fires it adds about 75 tokens.</p></div>
     <div><h3>What a session costs</h3>
       <p>About 600 tokens for the index, against a median of about 60 for native memory, which sees only 2 notes of the
-        current project. Sapwood can search all 234. Finding and opening a note costs about 640 tokens; putting every
-        note in context would cost about 93,000.</p></div>
+        current project. Sapwood can search all 234.</p></div>
+    <div><h3>What one recall costs</h3>
+      <p>Finding a note and opening it costs about 640 tokens. Putting every note in context instead would cost about
+        93,000.</p></div>
     <div><h3>Keeping the right notes loaded</h3>
       <p>Synthetic trace, interest shifting every two weeks, 16-note index: Sapwood kept 53% of repeat uses at hand,
         most-recently-used 50%, most-used 38%. On real history the first two tie at 61%.</p></div>
@@ -176,27 +241,6 @@
   </ul>
 </section>
 
-<section class="band" id="install">
-  <h2>Install</h2>
-  <ol class="steps">
-    <li><h3>Add the skill</h3>
-      <div class="cmd" data-copy="npx skills add SanyamWadhwa07/sapwood"><code><span class="prompt" aria-hidden="true">$</span> npx skills add SanyamWadhwa07/sapwood</code><button type="button" class="copy">Copy</button></div>
-      <p>Or, in Claude Code, <code>/plugin marketplace add SanyamWadhwa07/sapwood</code> and then
-        <code>/plugin install sapwood@sapwood</code>. Or <a href="https://github.com/SanyamWadhwa07/sapwood/releases/latest/download/sapwood-skill.zip">download the skill</a>
-        and unzip the <code>sapwood</code> folder into your agent's skills folder.</p></li>
-    <li><h3>Ask your agent to set it up</h3>
-      <p>Say "set up sapwood". It asks four things: where the vault goes, how often to tidy it (every session, hourly,
-        daily, or an interval like 8h), which pack, and which tools to connect.</p></li>
-    <li><h3>Check the changes, then say yes</h3>
-      <p>Setup prints every file it would change, and changes nothing until you agree. Each file is backed up first,
-        and <code>sapwood.py uninstall</code> removes exactly what it added.</p></li>
-    <li><h3>Bring your existing memory</h3>
-      <p>Optional: ask your agent to import your Claude Code memory. <code>sapwood.py import</code> shows how many notes
-        it would copy into the vault, and <code>--yes</code> copies them. Your originals stay where they are.</p></li>
-  </ol>
-  <p class="req">Needs Python 3.8 or newer and nothing else. Obsidian is for reading and browsing; Sapwood runs without
-    it. Connects to Claude Code, Codex and Antigravity; other tools get a short block for their AGENTS.md.</p>
-</section>
 </main>
 
 <footer class="foot">

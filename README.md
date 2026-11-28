@@ -1,67 +1,137 @@
 <p align="center"><img src="docs/assets/logo.svg" width="76" alt=""></p>
 <h1 align="center">Sapwood</h1>
-<p align="center">One long-term memory for every coding agent you use, kept as notes in your Obsidian vault.</p>
+<p align="center">One memory for all your coding agents, kept as notes in your Obsidian vault.</p>
+<p align="center"><a href="https://sapwood-memory.vercel.app">Website</a> &nbsp;&nbsp; <a href="#get-started-in-five-steps">Get started</a> &nbsp;&nbsp; <a href="#using-it-day-to-day">Day to day</a> &nbsp;&nbsp; <a href="#numbers">Numbers</a></p>
 
 <p align="center"><a href="docs/assets/demo.mp4"><img src="docs/assets/demo.gif" width="760" alt="A real run: Codex writes a test that mocks Stripe; Claude Code saves a rule to Sapwood that payments tests use stripe-mock; a fresh Codex session reads that note and writes the test against stripe-mock on localhost:12111"></a></p>
-<p align="center"><sub>A real run, trimmed: Codex mocks Stripe; Claude Code saves the team's rule once; a fresh Codex session reads the note and follows it.</sub></p>
+<p align="center"><sub>A real run, trimmed: Codex mocks Stripe; Claude Code saves the team's rule once; a fresh Codex session reads the note and follows it. Click for the video with sound.</sub></p>
 
-You correct Claude Code on Monday, and Codex makes the same mistake on Tuesday, because each tool keeps
-its own memory where the others can't see it. Sapwood gives Claude Code, Codex and Antigravity one
-memory: plain Markdown notes in an Obsidian vault on your machine. Notes your agents use stay in a small
-index that every session loads; the rest settle deeper and stay one search away. Tiers move on their own,
-with no model calls, and notes that came from untrusted content wait for you before any agent sees them.
+## The problem
 
-## Install
+You tell Claude Code "our payments tests use stripe-mock, never mock the Stripe SDK". The next day
+Codex mocks the Stripe SDK anyway. Each tool keeps its own memory, and none of them can see the others'.
+
+Sapwood gives them one memory: plain Markdown notes in an Obsidian vault on your machine. Teach any
+connected agent once, and the others know it in their next session.
+
+## How it works
+
+1. **Every session starts with a short index.** About 600 tokens: the notes you pinned and the ones
+   your agents used lately.
+2. **Agents save what is worth keeping.** Say "remember that..." or correct them, and the agent writes
+   a note to your vault.
+3. **Matching notes arrive on their own.** Before your prompt reaches the agent, Sapwood adds the one
+   or two notes that clearly match it. Most prompts match nothing and get nothing.
+4. **Everything else is one search away.** Agents search the rest when they need it.
+5. **Memory tidies itself.** Notes in use stay hot and in the index. Unused ones cool to warm, cold and
+   archive. Nothing is deleted, and no model is called.
+6. **Untrusted notes wait for you.** A note an agent writes after reading a web page or an MCP tool is
+   held back until you approve it.
+
+## Get started in five steps
+
+You need Python 3.8 or newer. Obsidian is optional; it is how you browse the notes.
+
+**1. Install the skill**
 
 ```
 npx skills add SanyamWadhwa07/sapwood
 ```
 
-Then ask your agent to "set up sapwood". It asks you four things and does nothing until you agree:
+Or, in Claude Code: `/plugin marketplace add SanyamWadhwa07/sapwood`, then `/plugin install sapwood@sapwood`.
+Or [download the skill](https://github.com/SanyamWadhwa07/sapwood/releases/latest/download/sapwood-skill.zip)
+and unzip the `sapwood` folder into your agent's skills folder.
 
-1. where the memory lives: a new vault on the drive you choose, or a folder in a vault you already have;
-2. how often to tidy it: every session, hourly, daily, or an interval such as `8h`;
-3. for a new vault, a theme and plugin pack (`coder`, `forest`, `paper`, `bare`, or your own picks);
-4. which tools to connect: `claude-code`, `codex`, `antigravity`.
+**2. Ask your agent to set it up**
 
-Setup prints a diff of every file it would change, backs each one up, and writes only after you say yes.
-`sapwood.py uninstall` removes exactly what it added. To bring your existing Claude Code memory along,
-ask your agent to run `sapwood.py import`.
+Open Claude Code, Codex or Antigravity and type `set up sapwood`. The agent asks four questions in
+one message:
 
-Other ways in: in Claude Code, `/plugin marketplace add SanyamWadhwa07/sapwood` then
-`/plugin install sapwood@sapwood`; or [download the skill](https://github.com/SanyamWadhwa07/sapwood/releases/latest/download/sapwood-skill.zip)
-and unzip `sapwood` into your agent's skills folder. Python 3.8 or
-newer, standard library only. Obsidian is for reading and browsing; Sapwood runs without it.
+| It asks | You might answer |
+|---|---|
+| Where should memory live? | A new vault at `D:\Agent Memory`, or a `Sapwood` folder in a vault you already have |
+| How often should it tidy up? | `daily` (or every `session`, `hourly`, or an interval such as `8h`) |
+| Which theme and plugins, for a new vault? | `coder` (or `forest`, `paper`, `bare`, `none`) |
+| Which tools should share it? | Claude Code, Codex and Antigravity |
 
-## What you get
+**3. Check the changes, then say yes**
 
-- **One note per memory.** Markdown with a few properties (kind, topics, tier). Claude Code's own memory
-  files work as they are; a link that uses a note's name instead of its file name is rewritten to
-  `[[file|name]]`, so it resolves in Obsidian too.
-- **A small index.** Every session starts with about 600 tokens: what you pinned and what agents used
-  lately. The budget is a setting.
-- **Search for everything else.** SQLite full-text search with field weights and stemming; with
-  `pip install model2vec`, CPU embeddings join in for questions worded differently from the note.
-- **Recall without asking.** Before the agent sees your prompt, a hook adds the one or two notes that clearly
-  match it and aren't already in the index. Most prompts match nothing and get nothing.
-- **Any MCP client.** `sapwood.py mcp` serves `find`, `get` and `add`, with the index as the server's
-  instructions, for Cursor, OpenCode, Windsurf, Claude Desktop, Codex and anything else that speaks MCP.
-- **`doctor`.** Checks every piece of the install, runs the hook command the way your tools will, lists
-  links to notes that don't exist, and says exactly what to fix. A weekly `Sapwood Activity.md` in the
-  vault shows which agents used memory and how.
-- **No duplicate pile-up.** `add` refuses a note that repeats an existing one and points to the note to update.
-- **Tiers that follow use.** Each use counts 1 and halves every week. Pinned, hot, warm, cold, archive;
-  nothing is deleted, and a cold note comes back as soon as it is used.
-- **Hooks in each tool.** The index loads at session start and every read is counted, because agents rarely
-  open memory on their own.
-- **Untrusted notes wait for you.** A note written after an agent used a web or MCP tool, or one that trips
-  the secret or injection scan, stays out of every session until you approve it from your terminal. Only
-  you can approve or pin.
-- **Obsidian, coloured by tier.** The graph view shows each note's tier in colours that read on dark and
-  light themes, with topic hubs as branches; notes with no topics go under the word their file names
-  share. A Bases dashboard lists what is loaded, everything by tier, and what waits for review.
+The agent shows a diff of every file setup would change, such as your Claude Code settings and Codex
+hooks. Nothing is written until you say yes. Each file is backed up first, and uninstall removes
+exactly what setup added.
+
+**4. Start a new session**
+
+Memory loads when a session starts, so open a new one in each tool. In Codex, approve Sapwood's hooks
+once with `/hooks`. To check it works, ask the agent "what is in my Sapwood memory?", or run
+`sapwood doctor` (see [the shortcut](#commands-you-might-run-yourself)).
+
+**5. Bring your old memory (optional)**
+
+Used Claude Code's memory before? Say "import my Claude Code memory into sapwood". The agent shows how
+many notes it would copy and copies them when you agree. Your originals stay where they are.
+
+## Using it day to day
+
+You don't run anything. Work as usual:
+
+- **Teach it once.** "Remember: we deploy Monday to Thursday, never on Friday." The agent saves a note.
+- **Use it anywhere.** Start a new session in Codex. It reads the same memory: a note saved lately is
+  usually in its index from the first message, and the rest come up when it searches or when your
+  prompt clearly matches one.
+- **Ask what it knows.** "What do you remember about deploys?" The agent searches memory and opens the
+  matching note.
+- **Browse it in Obsidian.** Every note is a Markdown file you can read and edit. The graph colours
+  notes by tier, `Sapwood.base` lists what is loaded now, and `Sapwood Activity.md` shows which agents
+  used memory this week.
+- **Let held notes in.** If an agent saved a note after reading a web page, it waits for you. Run
+  `sapwood review` to see it and `sapwood approve <name>` to let agents use it. Only you can do this,
+  from your own terminal.
+
+## Commands you might run yourself
+
+Agents run the memory commands on their own. These are for you. First, make a shortcut:
+
+```bash
+# macOS or Linux: add to ~/.zshrc or ~/.bashrc
+alias sapwood="python3 ~/.sapwood/bin/sapwood.py"
+```
+
+```powershell
+# Windows PowerShell: add to your $PROFILE
+function sapwood { py -3 "$HOME\.sapwood\bin\sapwood.py" @args }
+```
+
+| To | Run |
+|---|---|
+| check that everything works | `sapwood doctor` |
+| see notes waiting for you, then let one in | `sapwood review`, then `sapwood approve <name>` |
+| keep a note loaded in every session | `sapwood pin <name>` (undo: `sapwood unpin <name>`) |
+| look something up | `sapwood find "deploy days"`, then `sapwood get <name>` |
+| see how much is stored | `sapwood stats` |
+| connect Cursor, OpenCode, Claude Desktop or another MCP tool | `sapwood setup --harness mcp` prints the line to add |
+| get nightly merge and contradiction proposals | `sapwood consolidate --backend codex --dry-run`, then `sapwood schedule --at 03:00 --yes` |
+| disconnect a tool | `sapwood uninstall --harness codex --yes` (your notes stay) |
+
+To update Sapwood, run `npx skills add SanyamWadhwa07/sapwood` again and ask your agent to "update sapwood".
+
+## What is in the box
+
+- **Plain notes.** One Markdown file per memory, with a few properties (kind, topics, tier). Claude
+  Code's own memory files work as they are.
+- **Search.** SQLite full-text search with stemming. With `pip install model2vec`, small CPU embeddings
+  also match questions worded differently from the note.
+- **Hooks in each tool.** Claude Code, Codex and Antigravity load the index at session start, count
+  every read, and get matching notes with your prompt.
+- **An MCP server** for every other tool: `find`, `get` and `add`, with the index as its instructions.
+- **No duplicate pile-up.** Saving a note that repeats an existing one is refused, with the note to update.
+- **An Obsidian view.** Each tier has its own colour in the graph (picked to stay apart for colour-blind
+  readers too), and notes are grouped under topic hubs. Notes with no topics go under the word their
+  file names share.
 - **Consolidation, if you want it.** One nightly call on your Codex or Claude plan proposes merges and
   flags contradictions in an inbox note. Nothing changes until you tick it.
+- **`doctor`.** Checks every part of the install, runs the hooks the way your tools will, lists links to
+  notes that don't exist, and says what to fix.
 
 ## Numbers
 
@@ -77,7 +147,7 @@ unless marked synthetic. Evals over private notes publish aggregates only.
 | One recall | about 640 tokens (search listing plus the opened note); every note in context would be about 93,000 |
 | Index policy, synthetic trace, 16 notes | decayed use 53% of repeat uses already loaded, most-recently-used 50%, most-used 38% |
 | Index policy, real history, 16 notes | decayed use and most-recently-used tie at 61% (80 repeat uses: too few to separate them) |
-| Notes written after a web or MCP read | 20 of 20 held back |
+| Notes written after a web or MCP read | 20 of 20 held back, across four ways of saving a note |
 | Steering text inside a note | 10 of 10 caught in known phrasings, **0 of 10** when reworded; provenance is the real defence |
 | Honest notes held back | 0 of 100 |
 | Consolidation, one Codex call, synthetic | 5 of 5 duplicates and 3 of 3 contradictions found, no wrong proposals, about 16,800 tokens |
@@ -90,7 +160,7 @@ without memory has not been run yet.
 
 | Tier | Rule | Loaded at session start |
 |---|---|---|
-| pinned | You pinned it with `sapwood.py pin` | Yes, in full |
+| pinned | You pinned it with `sapwood pin` | Yes, in full |
 | hot | Score of 0.5 or more, highest first, while the index fits its budget | One line with a link |
 | warm | Score of 0.05 or more (one use about 30 days ago) | Counted under its topic |
 | cold | Everything else | No; found by search |
@@ -98,34 +168,20 @@ without memory has not been run yet.
 
 Score is the sum over uses of `weight × 0.5 ^ (age in days / 7)`, where opening a note weighs 1 and
 appearing in search results weighs 0.2. The tidy pass that applies these rules runs at session start when
-your cadence has elapsed, under a lock, with no model calls.
-
-## Commands
-
-Agents call these through the path setup prints; you can run them too.
-
-| Command | What it does |
-|---|---|
-| `find "<words>"` / `get <name>` / `add ...` | Search, read, save |
-| `stats` / `doctor` | Notes per tier and index size / check the whole install and say what to fix |
-| `mcp` | Run as an MCP server; `setup --harness mcp` prints the line to register it in each tool |
-| `review` | Notes waiting for you, and consolidation proposals |
-| `approve` / `pin` / `unpin` | Trust or pin notes; terminal only, agents can't |
-| `import` | Copy Claude Code's per-project memory into the vault |
-| `consolidate --backend codex` / `schedule --at 03:00` | Opt-in proposals, and the nightly task |
-| `setup` / `uninstall --harness <tool>` | Connect or disconnect a tool; always shows the diff first |
-
+your cadence has elapsed or a note has changed, under a lock, with no model calls.
 [`skills/sapwood/reference/`](skills/sapwood/reference) documents the note format, scoring, trust rules,
 and exactly what each tool gets.
 
 ## Privacy and limits
 
 Notes, the index and the usage log stay in your vault and in `~/.sapwood`. Nothing is sent anywhere
-unless you turn on consolidation, which sends candidate notes (never quarantined ones) to the model you
-chose. Codex runs new hooks only after you trust them in Codex, and its sandbox may ask before an agent
-saves a note through the shell (the MCP server avoids that). Cursor and OpenCode work through the MCP server
-or an AGENTS.md block; neither has been tested yet. Files attached with `@` in
-Claude Code are read without a tool call, so those reads are not counted.
+unless you turn on consolidation, which sends candidate notes (never held ones) to the model you
+chose. Approving and pinning need a terminal, and an approval covers a note's text: if the note
+changes, it goes back to untrusted. This protects against text injected through web pages and tools,
+not against an agent you tell to edit Sapwood's own files in `~/.sapwood`. Codex runs new hooks only after you trust them in Codex, and its sandbox may ask before an agent
+saves a note through the shell (the MCP server avoids that). Cursor and OpenCode work through the MCP
+server or an AGENTS.md block; neither has been tested yet. Files attached with `@` in Claude Code are
+read without a tool call, so those reads are not counted.
 
 ## Development
 

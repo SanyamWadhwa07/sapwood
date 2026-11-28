@@ -1,8 +1,8 @@
-/* Daylight: mint ground, leaf green and sun yellow. Tier colours match the Obsidian graph groups in meaning. */
+/* Daylight: mint ground, leaf green and sun yellow. Tier colours are the Obsidian graph groups in obsidian.py. */
 :root {
   --bg: #F4FAF2; --surface: #FFFFFF; --ink: #0F2419; --muted: #4B6356; --line: #D3E3D6;
   --accent: #10B26C; --accent-ink: #FFFFFF; --accent-2: #FFB020; --mark: #D9F99D;
-  --t-pinned: #FFB020; --t-hot: #10B26C; --t-warm: #5CC98C; --t-cold: #A7D8B9; --t-archive: #C5D1C9; --t-quarantine: #FF5A4E;
+  --t-pinned: #8952E7; --t-hot: #1C7B00; --t-warm: #F28401; --t-cold: #509FCE; --t-archive: #72797A; --t-quarantine: #E2888A;
   --disc-a: #EAF6EC; --disc-b: #DDF0E1; --ring: #C2DCC8; --bark: #C9935B; --grain: #CFE5D4;
   --code-bg: #0F2419; --code-ink: #E9F7EC;
   --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
@@ -83,7 +83,7 @@ main { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
 .cmd { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 540px;
   background: var(--code-bg); color: var(--code-ink); border-radius: 14px; padding: 12px 12px 12px 18px; }
 .cmd code { background: none; color: inherit; padding: 0; font-size: .95rem; overflow-x: auto; white-space: nowrap; min-width: 0; }
-.prompt { color: var(--t-hot); margin-right: 8px; user-select: none; }
+.prompt { color: var(--accent); margin-right: 8px; user-select: none; }
 .copy { font: 600 .85rem var(--body); color: var(--code-bg); background: var(--code-ink); border: 0; border-radius: 9px; padding: 8px 14px;
   cursor: pointer; flex: none; transition: transform .2s var(--ease), background-color .2s; }
 .copy:hover { background: var(--accent); color: var(--accent-ink); transform: translateY(-1px); }
@@ -117,7 +117,7 @@ main { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
 .shot img, .shot video { width: 100%; height: auto; display: block; border-radius: 22px; background: var(--code-bg); }
 .shot figcaption { color: var(--muted); font-size: .92rem; margin-top: 12px; max-width: 46em; }
 
-.chart { background: var(--surface); border: 1.5px solid var(--line); border-radius: 22px; padding: 28px; max-width: 900px; }
+.chart { background: var(--surface); border: 1.5px solid var(--line); border-radius: 22px; padding: 28px; margin-top: 34px; }
 .note { color: var(--muted); margin: 8px 0 22px; }
 .bar { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 14px; margin-top: 10px;
   border-radius: 12px; font-weight: 500; isolation: isolate; }
@@ -128,7 +128,7 @@ main { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
 .bar b { font-variant-numeric: tabular-nums; font-weight: 700; }
 .bar.ours b { color: var(--accent-ink); }
 .bar:not(.ours) b { color: var(--ink); }
-.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; max-width: 900px; }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
 .facts > div { border: 1.5px solid var(--line); border-radius: 20px; padding: 22px; }
 .facts p { color: var(--muted); margin: 8px 0 0; font-size: 1rem; }
 
@@ -149,6 +149,13 @@ main { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
 .steps h3 { margin-bottom: 10px; }
 .steps p { color: var(--muted); margin: 10px 0 0; }
 .req { color: var(--muted); max-width: 46em; margin: 8px 0 0; font-size: .96rem; }
+#daily .req { margin-top: 24px; }
+.qa { margin: 14px 0 0; display: grid; gap: 10px; }
+.qa > div { background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px; padding: 12px 16px; }
+.qa dt { font-weight: 600; }
+.qa dd { margin: 2px 0 0; color: var(--muted); font-size: .96rem; }
+.facts .say { color: var(--ink); background: var(--surface); border: 1.5px solid var(--line); border-radius: 12px;
+  padding: 10px 14px; margin-top: 12px; font-size: .98rem; }
 
 .foot { max-width: var(--max); margin: 0 auto; padding: 32px 24px 56px; border-top: 1.5px solid var(--line); color: var(--muted);
   font-size: .92rem; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
@@ -169,7 +176,7 @@ main { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
 }
 
 @media (max-width: 1000px) {
-  .packs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .packs, .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
   .journey { height: 680vh; }
@@ -183,11 +190,12 @@ main { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
   .j-hero .lede { margin: 14px 0 18px; }
   .scroll-hint, .j-hero .kicker, .j-hero .lede { display: none !important; }
   .j-hero h1 { font-size: clamp(2.2rem, 9vw, 3rem); margin-bottom: 18px; }
-  .rows, .facts { grid-template-columns: minmax(0, 1fr); }
+  .rows { grid-template-columns: minmax(0, 1fr); }
   .top nav a:not(.gh) { display: none; }
 }
 @media (max-width: 560px) {
   body { font-size: 17px; }
-  .packs { grid-template-columns: minmax(0, 1fr); }
+  .packs, .facts { grid-template-columns: minmax(0, 1fr); }
   .steps > li { padding-left: 60px; }
+  .cmd code { white-space: normal; overflow-wrap: anywhere; font-size: .86rem; }
 }
