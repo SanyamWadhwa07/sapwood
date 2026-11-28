@@ -22,24 +22,29 @@ Use `python`, or `py -3` on Windows if `python` is missing. After setup, the scr
 
 ## Set up (first run, or "update sapwood")
 
-Ask the user these three questions once, in one message, then run setup. Do not guess the answers.
+Run `python $S/sapwood.py setup` with no arguments. It writes nothing and prints the questions to
+ask, with the vaults Obsidian already knows about. Ask the user all of them once, in one message,
+and do not guess any answer:
 
-1. **Where:** which Obsidian vault, and which folder inside it (default `11 Sapwood`). Run
-   `python $S/sapwood.py setup` with no arguments first: it lists the vaults Obsidian knows about.
-2. **How often to tidy:** `session` (every session start), `hourly`, or `daily` (default). This is
-   the zero-token maintenance pass; it costs nothing either way.
-3. **Which agent tools:** any of `claude-code`, `codex`, `antigravity`. For any other tool, say you
-   will print a block to paste into its AGENTS.md.
+1. **Where:** a new vault just for memory (a full path on the drive they choose, for example
+   `D:\Agent Memory`), or an existing vault plus a folder inside it (default `Sapwood`).
+2. **How often to tidy:** `session`, `hourly` or `daily`. This is the maintenance pass with no
+   model calls, so it costs no tokens either way.
+3. **Pack (new vault only):** a theme plus community plugins, picked from `coder`, `forest`, `paper`,
+   `bare` or `none`; or their own `--theme` and `--plugins`. Setup prints what each pack contains.
+4. **Which agent tools:** any of `claude-code`, `codex`, `antigravity`. For any other tool, say you
+   will print a block to paste into its AGENTS.md (`--harness agents-md`).
 
 Then:
 
 ```
-python $S/sapwood.py setup --vault "<vault>" --folder "<folder>" --cadence <cadence> --harness claude-code --harness codex
+python $S/sapwood.py setup --vault "<path>" --cadence <cadence> --pack <pack> --harness claude-code --harness codex
 ```
 
-This prints a diff of every config file it would change and writes nothing. Show the user the
-diff, and only after they say yes, run the same command with `--yes`. Re-running setup later is
-the update command: it refreshes the installed scripts and is a no-op where nothing changed.
+This shows what it would create and a diff of every config file it would change, and writes
+nothing. Show the user, and only after they say yes, run the same command with `--yes` (add
+`--open` to open the vault in Obsidian). Re-running `setup --yes` later is the update command: it
+refreshes the installed scripts and changes nothing that is already in place.
 
 Offer these next, one line each, and run them only if the user agrees:
 

@@ -535,43 +535,90 @@ def install_scripts():
     return bin_dir
 
 
+SETUP_QUESTIONS = """Ask the user, in one message:
+  1. Where: a new vault for memory (give a full path, e.g. D:\\Agent Memory) or an existing vault
+     and a folder inside it. Vaults Obsidian knows about: {vaults}
+  2. How often to tidy memory: session, hourly or daily (no model calls either way).
+  3. For a new vault, a pack (theme plus plugins):
+{packs}
+  4. Which agent tools to connect: claude-code, codex, antigravity (others get an AGENTS.md block).
+Then run: sapwood.py setup --vault "<path>" --cadence <c> [--pack <p>] --harness <tool> ...
+It prints what it would do; after the user agrees, run it again with --yes."""
+
+
+def open_in_obsidian(uri):
+    import platform
+    import subprocess
+    if platform.system() == "Windows":
+        os.startfile(uri)  # noqa: S606 - opens the obsidian:// URI with the registered app
+    else:
+        subprocess.run(["open" if platform.system() == "Darwin" else "xdg-open", uri], check=False)
+
+
 def cmd_setup(args):
-    old = c.load_config(required=False) or {}
-    vault = args.vault or old.get("vault")
-    if not vault:
-        found = detect_vaults()
-        if sys.stdin.isatty() and found:
-            for i, v in enumerate(found, 1):
-                print("  %d. %s" % (i, v))
-            pick = input("Which vault? [1]: ").strip() or "1"
-            vault = found[int(pick) - 1] if pick.isdigit() else pick
-        else:
-            hint = ("Obsidian vaults found:\n" + "\n".join("  " + v for v in found)) if found else "No Obsidian vault found."
-            raise SystemExit("sapwood: setup needs --vault <path>. %s\nAsk the user which vault, which folder inside it "
-                             "(default %r) and how often to update (session, hourly, daily), then run:\n"
-                             "  sapwood.py setup --vault <path> --folder <name> --cadence <daily>"
-                             % (hint, c.DEFAULTS["folder"]))
-    vault = os.path.abspath(os.path.expanduser(vault))
-    if not os.path.isdir(vault):
-        raise SystemExit("sapwood: %s is not a folder" % vault)
-    folder = args.folder or old.get("folder") or c.DEFAULTS["folder"]
-    cadence = args.cadence or old.get("cadence") or c.DEFAULTS["cadence"]
-    bin_dir = install_scripts()
-    cfg = dict(old)
-    cfg.update({"vault": vault, "folder": folder, "cadence": cadence, "cmd": default_cmd(bin_dir),
-                "version": c.VERSION})
-    c.save_json(c.config_path(), cfg)
-    merged = c.load_config()
-    res = maintain(merged, force=True)
-    L = c.layout(merged)
-    print("sapwood: memory lives in %s (update cadence: %s)." % (L["base"], cadence))
-    print("sapwood: scripts installed in %s; agents call: %s" % (bin_dir, merged["cmd"]))
-    if res:
-        print("sapwood: %d notes, MEMORY.md %d chars." % (res["notes"], res["memory_chars"]))
     import install
     import obsidian
+    import starter
+    old = c.load_config(required=False) or {}
+    vault = args.vault or old.get("vault")
+    cadence = args.cadence or old.get("cadence")
+    if not vault or not cadence:
+        found = detect_vaults()
+        packs = "\n".join("     " + ln for ln in starter.describe().splitlines())
+        raise SystemExit("sapwood: setup needs a location and a cadence, and both are the user's choice.\n"
+                         + SETUP_QUESTIONS.format(vaults=", ".join(found) or "none", packs=packs))
+    vault = os.path.abspath(os.path.expanduser(vault))
+    is_vault = os.path.isdir(os.path.join(vault, ".obsidian"))
+    new_vault = not is_vault
+    if new_vault and os.path.isdir(vault) and os.listdir(vault):
+        raise SystemExit("sapwood: %s is not empty and is not an Obsidian vault. Choose an empty or new folder, "
+                         "or an existing vault." % vault)
+    if args.folder is not None:
+        folder = args.folder
+    elif old.get("vault") == vault and "folder" in old:
+        folder = old["folder"]
+    else:
+        folder = "" if new_vault else c.DEFAULTS["folder"]
+    theme, plugins = (None, ())
+    if new_vault:
+        if args.pack is None and args.theme is None and args.plugins is None:
+            raise SystemExit("sapwood: %s will be a new vault. Ask the user which pack they want:\n%s"
+                             % (vault, starter.describe()))
+        theme, plugins = starter.resolve_pack(args.pack, args.theme, args.plugins)
+    bin_dir = os.path.join(c.home(), "bin")
+    cfg = dict(c.DEFAULTS)
+    cfg.update(old)
+    cfg.update({"vault": vault, "folder": folder, "cadence": cadence, "cmd": default_cmd(bin_dir),
+                "version": c.VERSION})
+    L = c.layout(cfg)
+    print("sapwood: memory in %s (%s), tidied %s." % (
+        L["base"], "new vault" if new_vault else "existing vault", "every session" if cadence == "session" else cadence))
+    if new_vault:
+        print("sapwood: theme %s; plugins %s (from GitHub releases)." % (
+            starter.THEMES[theme][0] if theme else "Obsidian default",
+            ", ".join(starter.PLUGINS[p][2] for p in plugins) or "none"))
+    harnesses = ["obsidian"] + (args.harness or [])
+    if not args.yes:
+        install.run(cfg, harnesses, apply=False)
+        return
+    if new_vault:
+        rep = starter.create_vault(vault, theme, plugins)
+        print("sapwood: created the vault (%d KB downloaded)." % (rep["bytes"] // 1024))
+    install_scripts()
+    saved = c.load_json(c.config_path(), {}) or {}
+    saved.update({k: cfg[k] for k in ("vault", "folder", "cadence", "cmd", "version")})
+    c.save_json(c.config_path(), saved)
+    merged = c.load_config()
+    res = maintain(merged, force=True)
     obsidian.write_base(merged)
-    install.run(merged, ["obsidian"] + (args.harness or []), apply=args.yes)
+    install.run(merged, harnesses, apply=True)
+    print("sapwood: scripts in %s; agents call: %s" % (bin_dir, merged["cmd"]))
+    if res:
+        print("sapwood: %d notes, MEMORY.md %d chars." % (res["notes"], res["memory_chars"]))
+    uri = starter.open_uri(vault)
+    if args.open:
+        open_in_obsidian(uri)
+    print("sapwood: open the vault in Obsidian: %s" % uri)
 
 
 def cmd_import(args):
@@ -588,13 +635,17 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="sapwood.py", description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(dest="command", required=True)
 
-    s = sub.add_parser("setup", help="choose vault, folder and cadence; install hooks")
-    s.add_argument("--vault")
-    s.add_argument("--folder")
+    s = sub.add_parser("setup", help="create or choose the vault, set the cadence, connect agent tools")
+    s.add_argument("--vault", help="a new folder (created as a vault) or an existing Obsidian vault")
+    s.add_argument("--folder", help='folder inside an existing vault (default "Sapwood"); a new vault uses its root')
     s.add_argument("--cadence", choices=sorted(c.CADENCE_SECONDS))
+    s.add_argument("--pack", help="for a new vault: coder, forest, paper, bare or none")
+    s.add_argument("--theme", help="override the pack's theme (or none)")
+    s.add_argument("--plugins", help="override the pack's plugins, comma-separated (or none)")
     s.add_argument("--harness", action="append", choices=["claude-code", "codex", "antigravity", "agents-md"],
-                   help="install hooks for this harness (repeatable); prints the changes unless --yes")
-    s.add_argument("--yes", action="store_true", help="apply harness config changes after showing them")
+                   help="connect this agent tool (repeatable)")
+    s.add_argument("--yes", action="store_true", help="do it; without this, setup only shows what it would do")
+    s.add_argument("--open", action="store_true", help="open the vault in Obsidian afterwards")
     s.set_defaults(func=cmd_setup)
 
     s = sub.add_parser("maintain", help="rescore, retier, regenerate MEMORY.md and hubs")

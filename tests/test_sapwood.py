@@ -596,6 +596,100 @@ class ConsolidateTest(Env):
             hook.run("session-start", "claude-code")
 
 
+def fake_release(repo, name):
+    import starter
+    for key, (pid, prepo, _, _) in starter.PLUGINS.items():
+        if prepo == repo:
+            return json.dumps({"id": pid, "version": "1.0.0"}).encode() if name == "manifest.json" else b"// js"
+    for key, (tname, trepo, _) in starter.THEMES.items():
+        if trepo == repo:
+            return json.dumps({"name": tname}).encode() if name == "manifest.json" else b"body{}"
+    raise OSError("not found")
+
+
+class SetupTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="sapwood-setup-")
+        self.user = os.path.join(self.tmp, "user")
+        os.makedirs(os.path.join(self.user, ".claude"))
+        self.vault = os.path.join(self.tmp, "Agent Memory")
+        self._env = mock.patch.dict(os.environ, {"SAPWOOD_HOME": os.path.join(self.tmp, "home"), "HOME": self.user,
+                                                 "USERPROFILE": self.user, "APPDATA": self.user,
+                                                 "CLAUDE_CONFIG_DIR": os.path.join(self.user, ".claude")})
+        self._env.start()
+        import starter
+        self._fetch = mock.patch.object(starter, "release_file", fake_release)
+        self._fetch.start()
+
+    def tearDown(self):
+        self._fetch.stop()
+        self._env.stop()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def setup(self, *extra):
+        with redirect_stdout(io.StringIO()) as buf:
+            sapwood.main(["setup"] + list(extra))
+        return buf.getvalue()
+
+    def test_location_and_cadence_are_asked_not_assumed(self):
+        with self.assertRaises(SystemExit) as e:
+            self.setup()
+        self.assertIn("both are the user's choice", str(e.exception))
+        self.assertIn("coder", str(e.exception))
+        with self.assertRaises(SystemExit) as e:
+            self.setup("--vault", self.vault, "--cadence", "daily")
+        self.assertIn("which pack", str(e.exception))
+
+    def test_dry_run_creates_nothing(self):
+        out = self.setup("--vault", self.vault, "--cadence", "daily", "--pack", "coder", "--harness", "claude-code")
+        self.assertFalse(os.path.exists(self.vault))
+        self.assertFalse(os.path.exists(c.config_path()))
+        self.assertIn("new vault", out)
+        self.assertIn("Code Styler", out)
+
+    def test_new_vault_with_pack(self):
+        out = self.setup("--vault", self.vault, "--cadence", "session", "--pack", "forest", "--yes")
+        obs = os.path.join(self.vault, ".obsidian")
+        self.assertEqual(json.loads(c.read_text(os.path.join(obs, "appearance.json")))["cssTheme"], "Everforest Enchanted")
+        self.assertIn("extended-graph", json.loads(c.read_text(os.path.join(obs, "community-plugins.json"))))
+        self.assertTrue(os.path.isfile(os.path.join(obs, "plugins", "obsidian-git", "main.js")))
+        cfg = c.load_config()
+        self.assertEqual(cfg["folder"], "")
+        self.assertTrue(os.path.isfile(os.path.join(self.vault, "notes", "MEMORY.md")))
+        self.assertIn('file.inFolder("notes")', c.read_text(os.path.join(self.vault, "Sapwood.base")))
+        groups = [g["query"] for g in json.loads(c.read_text(os.path.join(obs, "graph.json")))["colorGroups"]]
+        self.assertIn('path:"notes" [tier:hot]', groups)
+        self.assertTrue(os.path.isfile(os.path.join(self.vault, "Sapwood.md")))
+        self.assertIn("obsidian://open?path=", out)
+        again = self.setup("--yes")
+        self.assertIn("already up to date", again)
+
+    def test_custom_theme_and_plugins(self):
+        self.setup("--vault", self.vault, "--cadence", "daily", "--theme", "flexoki", "--plugins", "git,dataview", "--yes")
+        obs = os.path.join(self.vault, ".obsidian")
+        self.assertEqual(json.loads(c.read_text(os.path.join(obs, "community-plugins.json"))), ["obsidian-git", "dataview"])
+
+    def test_existing_vault_uses_a_folder_and_gets_no_pack(self):
+        os.makedirs(os.path.join(self.vault, ".obsidian"))
+        self.setup("--vault", self.vault, "--cadence", "daily", "--yes")
+        self.assertEqual(c.load_config()["folder"], "Sapwood")
+        self.assertTrue(os.path.isdir(os.path.join(self.vault, "Sapwood", "notes")))
+        self.assertFalse(os.path.exists(os.path.join(self.vault, ".obsidian", "appearance.json")))
+
+    def test_non_empty_folder_that_is_not_a_vault_is_refused(self):
+        os.makedirs(self.vault)
+        c.write_text(os.path.join(self.vault, "thesis.docx"), "x")
+        with self.assertRaises(SystemExit) as e:
+            self.setup("--vault", self.vault, "--cadence", "daily", "--pack", "bare", "--yes")
+        self.assertIn("not empty", str(e.exception))
+
+    def test_plugin_with_wrong_manifest_is_refused(self):
+        import starter
+        bad = lambda repo, name: json.dumps({"id": "evil"}).encode() if name == "manifest.json" else b""  # noqa: E731
+        with self.assertRaises(SystemExit):
+            starter.install_plugin(self.tmp, "git", bad)
+
+
 GSD_SETTINGS = {
     "model": "opus",
     "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "node gsd-check-update.js"}]}],

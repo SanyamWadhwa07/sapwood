@@ -14,7 +14,7 @@ TIERS = ("pinned", "hot", "warm", "cold", "archive")
 TRUST = ("user", "agent", "quarantined")
 
 DEFAULTS = {
-    "folder": "11 Sapwood",
+    "folder": "Sapwood",         # inside an existing vault; a vault made by setup uses its root ("")
     "cadence": "daily",          # session | hourly | daily
     "half_life_days": 7,
     "index_chars": 6000,         # MEMORY.md budget, about 1,500 tokens
@@ -95,7 +95,8 @@ def load_config(required=True):
 
 
 def layout(cfg):
-    base = os.path.join(cfg["vault"], cfg["folder"])
+    """Paths of Sapwood's files. An empty folder means the vault is Sapwood's own."""
+    base = cfg["vault"] if cfg["folder"] in ("", ".") else os.path.join(cfg["vault"], cfg["folder"])
     return {
         "base": base,
         "notes": os.path.join(base, "notes"),

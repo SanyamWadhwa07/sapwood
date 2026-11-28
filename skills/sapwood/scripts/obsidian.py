@@ -27,19 +27,23 @@ def graph_path(cfg):
     return os.path.join(cfg["vault"], ".obsidian", "graph.json")
 
 
-def _folder(cfg):
-    return c.posix(cfg["folder"]).strip("/")
+def prefix(cfg):
+    """Sapwood's folder as Obsidian writes paths: "Sapwood/" inside a vault, "" when the vault is its own."""
+    folder = c.posix(cfg["folder"] or "").strip("/")
+    return "" if folder in ("", ".") else folder + "/"
 
 
 def colour_groups(cfg):
-    folder = _folder(cfg)
-    groups = [{"query": 'path:"%s/notes" %s' % (folder, q), "color": {"a": 1, "rgb": rgb}} for q, rgb in GROUPS]
-    groups.append({"query": 'path:"%s/topics"' % folder, "color": {"a": 1, "rgb": HUB_COLOUR}})
+    p = prefix(cfg)
+    groups = [{"query": 'path:"%snotes" %s' % (p, q), "color": {"a": 1, "rgb": rgb}} for q, rgb in GROUPS]
+    groups.append({"query": 'path:"%stopics"' % p, "color": {"a": 1, "rgb": HUB_COLOUR}})
     return groups
 
 
 def is_ours(group, cfg):
-    return ('path:"%s/' % _folder(cfg)) in str(group.get("query", ""))
+    q = str(group.get("query", ""))
+    p = prefix(cfg)
+    return q.startswith('path:"%snotes" [' % p) or q == 'path:"%stopics"' % p
 
 
 def graph_change(cfg, remove=False):
@@ -59,7 +63,7 @@ def graph_change(cfg, remove=False):
 
 
 def base_text(cfg):
-    notes = "%s/notes" % _folder(cfg)
+    notes = prefix(cfg) + "notes"
     cols = ["file.name", "note.description", "note.tier", "note.uses", "note.last_used", "note.kind", "note.trust"]
     lines = [
         "filters:",
@@ -120,14 +124,14 @@ def cli(cfg, *args, timeout=20):
 
 
 def unresolved_links(cfg):
-    """Broken [[links]] inside Sapwood's folder, via the CLI. None when the CLI is unavailable."""
+    """Broken [[links]] in Sapwood's notes and hubs, via the CLI. None when the CLI is unavailable."""
     out = cli(cfg, "unresolved", "verbose")
     if out is None:
         return None
-    prefix = _folder(cfg) + "/"
-    return [ln.strip() for ln in out.splitlines() if prefix in ln.replace("\\", "/")]
+    p = prefix(cfg)
+    mine = (p + "notes/", p + "topics/")
+    return [ln.strip() for ln in out.splitlines() if any(m in ln.replace("\\", "/") for m in mine)]
 
 
 def open_note(cfg, stem):
-    rel = "%s/notes/%s.md" % (_folder(cfg), stem)
-    return cli(cfg, "open", "path=%s" % rel) is not None
+    return cli(cfg, "open", "path=%snotes/%s.md" % (prefix(cfg), stem)) is not None
