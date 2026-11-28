@@ -213,8 +213,9 @@ def refresh(cfg):
     notes_dir = layout(cfg)["notes"]
     try:
         built = os.path.getmtime(index_path())
-        stale = os.path.getmtime(notes_dir) > built or any(
-            e.name.endswith(".md") and e.stat().st_mtime > built for e in os.scandir(notes_dir))
+        # >= because file times tick coarsely on some systems (about 4 ms on Linux): a tie may hide a change
+        stale = os.path.getmtime(notes_dir) >= built or any(
+            e.name.endswith(".md") and e.stat().st_mtime >= built for e in os.scandir(notes_dir))
     except OSError:
         stale = True
     if stale:
