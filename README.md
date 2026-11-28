@@ -29,7 +29,8 @@ Setup prints a diff of every file it would change, backs each one up, and writes
 ask your agent to run `sapwood.py import`.
 
 Other ways in: in Claude Code, `/plugin marketplace add SanyamWadhwa07/sapwood` then
-`/plugin install sapwood@sapwood`; or copy `skills/sapwood` into your agent's skills folder. Python 3.8 or
+`/plugin install sapwood@sapwood`; or [download the skill](https://github.com/SanyamWadhwa07/sapwood/releases/latest/download/sapwood-skill.zip)
+and unzip `sapwood` into your agent's skills folder. Python 3.8 or
 newer, standard library only. Obsidian is for reading and browsing; Sapwood runs without it.
 
 ## What you get
