@@ -303,6 +303,17 @@ class TrustHardeningTest(Env):
         self.assertEqual(c.load_note(self.path(stem))["trust"], "quarantined")
         self.assertEqual(c.load_note(self.path(other))["trust"], "agent")
 
+    def test_a_note_another_session_saves_while_a_web_session_idles_is_not_held(self):
+        self.tool("web", "WebFetch")
+        self.tool("web", "Bash", {"command": "ls"})  # then it sits idle
+        path = os.path.join(self.L["notes"], "from-a.md")
+        c.write_text(path, "---\nname: from-a\ndescription: Saved by session A\n---\n\nbody\n")
+        self.tool("A", "Write", {"file_path": path})  # A's own hook claims the write
+        unclaimed = self.note("unclaimed", "Saved by a route no hook saw")
+        self.tool("web", "Bash", {"command": "pytest"})
+        self.assertNotEqual(c.load_note(path)["trust"], "quarantined")
+        self.assertEqual(c.load_note(self.path(unclaimed))["trust"], "quarantined")  # unknown origin: safe side
+
     def test_desktop_app_interface_tools_do_not_hold_notes(self):
         for tool in ("mcp__ccd_turn__update_plan", "mcp__ccd_turn__wrap_up", "mcp__ccd_session__mark_chapter"):
             self.tool("d", tool)

@@ -33,6 +33,7 @@ SHELL_WRITE = re.compile(r"(?i)(>|\bset-content\b|\badd-content\b|\bout-file\b|\
                          r"|\bcopy-item\b|\bmove-item\b|\bnew-item\b|\bremove-item\b|\brm\b)")
 ADD_NAME = re.compile(r"""sapwood\.py["']?\s+add\b.*?--name\s+(?:"([^"]+)"|'([^']+)'|(\S+))""", re.S)
 GET_NAMES = re.compile(r"""sapwood\.py["']?\s+get\s+([^|;&\n'"]+)""")
+SAVED = re.compile(r"sapwood: saved ([A-Za-z0-9_\-]+)")
 FIND_ROW = re.compile(r"^([^\s|]+) \| (?:pinned|hot|warm|cold|archive)\b", re.M)
 SESSION_DAYS = 7
 
@@ -133,6 +134,13 @@ def can_write(tool):
     return tool in SHELL_TOOLS or tool in WRITE_TOOLS or (is_own_tool(tool) and tool.endswith("add"))
 
 
+def claim_writes(stems, session):
+    """This session's hook saw it write these notes. Another session's hold check then knows they are not
+    its own, even when they changed while it sat idle between calls."""
+    for stem in stems:
+        c.set_record("claims", stem, {"session": str(session), "at": time.time()})
+
+
 def hold_session_writes(L, session):
     """After a session has read web or MCP content, hold every note whose text changed while its latest
     write-capable tool ran, however it was written (any add flags, a shell redirect, a relative path,
@@ -150,10 +158,15 @@ def hold_session_writes(L, session):
     state = c.load_state()
     hashes = state.get("hashes", {})
     approved = c.records("approved")
+    claims = c.records("claims")
     entries = []
     for e in os.scandir(L["notes"]):
-        if not e.name.endswith(".md") or e.stat().st_mtime < start - 1.0:  # some file systems keep whole seconds
+        mtime = e.stat().st_mtime
+        if not e.name.endswith(".md") or mtime < start - 1.0:  # some file systems keep whole seconds
             continue
+        claim = claims.get(e.name[:-3]) or {}
+        if claim.get("session") not in (None, str(session)) and float(claim.get("at") or 0) >= mtime - 2.0:
+            continue  # another session's hook saw that session write it
         if e.name == "MEMORY.md":
             if c.read_text(e.path) != state.get("memory_md"):
                 c.set_record("held", "MEMORY.md", {"reasons": ["external"], "session": str(session)})
@@ -346,12 +359,18 @@ def post_tool(cfg, payload, harness):
     try:
         if is_own_tool(tool):  # the MCP server logs its own reads; only guard what it saved
             if tool.endswith("add") and (tool_input or {}).get("name"):
-                guard_writes(cfg, L, [c.slugify(tool_input["name"])], session, payload_cwd(payload))
+                saved = SAVED.findall(tool_output(payload)) or [c.slugify(tool_input["name"])]
+                claim_writes(saved, session)
+                guard_writes(cfg, L, saved, session, payload_cwd(payload))
             return
         log_and_guard(cfg, L, payload, harness, tool, tool_input, session)
     finally:
         if can_write(tool):  # reads, searches and app tools can't save a note
             hold_session_writes(L, session)
+
+
+def tool_output(payload):
+    return " ".join(_strings(payload.get("tool_response") or payload.get("toolResult") or {}))
 
 
 def log_and_guard(cfg, L, payload, harness, tool, tool_input, session):
@@ -361,13 +380,13 @@ def log_and_guard(cfg, L, payload, harness, tool, tool_input, session):
     if command:
         for m in ADD_NAME.finditer(command):
             added.append(c.slugify(next(g for g in m.groups() if g)))
+        added += SAVED.findall(tool_output(payload))  # the name add really used, even after a rename
         # The command logs its own use, but a sandbox may stop it writing; log from here too (scoring dedupes).
         names = [n for m in GET_NAMES.finditer(command) for n in m.group(1).split()]
         if names:
             c.log_use(names, "get", harness=harness, session=session)
         if re.search(r"sapwood\.py[\"']?\s+find\b", command):
-            output = " ".join(_strings(payload.get("tool_response") or payload.get("toolResult") or {}))
-            hits = FIND_ROW.findall(output)
+            hits = FIND_ROW.findall(tool_output(payload))
             if hits:
                 c.log_use(hits, "find", harness=harness, session=session)
     if not stems and not added:
@@ -379,6 +398,8 @@ def log_and_guard(cfg, L, payload, harness, tool, tool_input, session):
     if stems:
         c.log_use(stems, op, harness=harness, session=session)
     if op == "write" or added:
+        written = sorted(set(stems if op == "write" else []) | set(added))
+        claim_writes(written, session)
         guard_writes(cfg, L, sorted(set(stems) | set(added)), session, payload_cwd(payload))
 
 
