@@ -30,46 +30,49 @@
 </header>
 
 <main id="main">
-<section class="hero">
-  <div class="hero-text">
-    <p class="kicker">Long-term memory for coding agents</p>
-    <h1>One memory for every agent you code with.</h1>
-    <p class="lede">Sapwood keeps what Claude Code, Codex and Antigravity learn as notes in an Obsidian vault on
-      your machine. The notes your agents use stay at hand. The rest settles deeper, one search away.</p>
-    <div class="cmd" data-copy="npx skills add SanyamWadhwa07/sapwood">
-      <code><span class="prompt" aria-hidden="true">$</span> npx skills add SanyamWadhwa07/sapwood</code>
-      <button type="button" class="copy">Copy</button>
+<section class="journey" id="story" aria-label="How Sapwood works">
+  <div class="j-sticky">
+    <div class="j-text">
+      <div class="j-steps">
+        <div class="j-step j-hero">
+          <p class="kicker">Long-term memory for coding agents</p>
+          <h1>One memory for every agent you code with.</h1>
+          <p class="lede">Claude Code, Codex and Antigravity each keep their own memory, and none of them can read the
+            others. Sapwood gives them one, as plain notes in an Obsidian vault on your machine.</p>
+          <div class="cmd" data-copy="npx skills add SanyamWadhwa07/sapwood">
+            <code><span class="prompt" aria-hidden="true">$</span> npx skills add SanyamWadhwa07/sapwood</code>
+            <button type="button" class="copy">Copy</button>
+          </div>
+          <div class="actions">
+            <a class="btn primary" href="#install">Install in two minutes</a>
+            <a class="btn" href="https://github.com/SanyamWadhwa07/sapwood">Read the code</a>
+          </div>
+          <p class="scroll-hint">Scroll, and watch three memories become one</p>
+        </div>
+        <div class="j-step"><h2>Three memories become one.</h2>
+          <p>Every agent you connect reads and writes the same vault of plain Markdown notes, and so do you, in
+            Obsidian. Teach Claude Code something on Monday and Codex knows it on Tuesday.</p></div>
+        <div class="j-step"><h2>Use pulls a note close.</h2>
+          <p>When any agent opens a note, it moves out to the living wood: into the small index every session starts
+            with. About 600 tokens, never the whole memory.</p></div>
+        <div class="j-step"><h2>Time lets the rest settle.</h2>
+          <p>Every use fades by half each week, and a script re-tiers notes on the schedule you pick, with no model
+            calls. Settled notes are one search away, and when your prompt needs one, a hook hands it over.</p></div>
+        <div class="j-step"><h2>Untrusted notes wait for you.</h2>
+          <p>A note written after an agent read a web page or an MCP tool stays out of every session until you approve
+            it, so a poisoned page can't plant instructions in your agents' memory.</p></div>
+        <div class="j-step"><h2>You decide what is always loaded.</h2>
+          <p>Pin a note and every agent sees it in full, every session. Only you can pin, from your own terminal; an
+            agent that tries is undone.</p></div>
+      </div>
+      <div class="index-card">
+        <p class="index-title">What an agent loads at the start of a session</p>
+        <pre id="journey-index" aria-live="polite"></pre>
+      </div>
     </div>
-    <div class="actions">
-      <a class="btn primary" href="#install">Install in two minutes</a>
-      <a class="btn" href="https://github.com/SanyamWadhwa07/sapwood">Read the code</a>
-    </div>
-    <ul class="works" aria-label="Works with">
-      <li>Claude Code</li><li>Codex</li><li>Antigravity</li><li>Cursor</li><li>OpenCode</li>
-    </ul>
-  </div>
-  <figure class="hero-rings">
-    <svg class="rings" viewBox="0 0 440 440" role="img" aria-label="Tree-ring diagram: each dot is a note, placed on the ring of its tier"></svg>
-  </figure>
-</section>
-
-<section class="silos" id="why">
-  <h2>Your agents don't share what they learn.</h2>
-  <p class="wide">You correct Claude Code on Monday, and Codex makes the same mistake on Tuesday. Each tool keeps its
-    own memory, in its own place, and none of them can read the others.</p>
-  <div class="islands">
-    <div class="island"><h3>Claude Code</h3><p>A folder per project. Other tools can't see it, and neither can your other projects.</p></div>
-    <div class="island"><h3>Codex</h3><p>Its own database. Nothing else reads it.</p></div>
-    <div class="island"><h3>Antigravity</h3><p>Its own folder. Nothing else reads it.</p></div>
-    <div class="island ours"><h3>Sapwood</h3><p>One vault you can open in Obsidian. Every agent you connect reads and writes it, and so do you.</p></div>
-  </div>
-</section>
-
-<section class="story" id="story">
-  <div class="story-stage">
-    <div class="stage-inner">
-      <svg class="rings" id="story-rings" viewBox="0 0 440 440" role="img" aria-label="The same diagram, following the story"></svg>
-      <p class="event" id="event" aria-live="polite">Each dot is a note.</p>
+    <div class="j-visual">
+      <svg id="journey-svg" viewBox="0 0 1000 1000" role="img" aria-label="Three agents' memories merge into one tree-ring vault; each dot is a note on the ring of its tier"></svg>
+      <p class="event" id="journey-event" aria-live="polite"></p>
       <div class="legend">
         <span><i style="--c:var(--t-pinned)"></i>Pinned</span>
         <span><i style="--c:var(--t-hot)"></i>Hot</span>
@@ -78,29 +81,8 @@
         <span><i style="--c:var(--t-archive)"></i>Archive</span>
         <span><i style="--c:var(--t-quarantine)"></i>Held for you</span>
       </div>
-      <div class="index-card">
-        <p class="index-title">What an agent loads at the start of a session</p>
-        <pre id="index" aria-live="polite"></pre>
-      </div>
     </div>
   </div>
-  <ol class="story-steps">
-    <li data-step="start"><h2>Every memory is a note.</h2>
-      <p>Plain Markdown with a few properties: kind, topics, tier. Read, edit and link them in Obsidian like any other
-        note. Your existing Claude Code memory imports as it is.</p></li>
-    <li data-step="use"><h2>Use pulls a note close.</h2>
-      <p>When any agent opens a note, it moves out to the living wood: into the small index every session starts with.
-        About 600 tokens, never the whole memory.</p></li>
-    <li data-step="week"><h2>Time lets it settle.</h2>
-      <p>Every use fades by half each week. A script re-tiers notes on the schedule you pick. It makes no model calls,
-        so tidying costs no tokens. Settled notes are still one search away.</p></li>
-    <li data-step="quarantine"><h2>Untrusted notes wait for you.</h2>
-      <p>A note written after an agent read a web page or an MCP tool is held out of every session until you approve
-        it, so a poisoned page can't plant instructions in your agents' memory.</p></li>
-    <li data-step="pin"><h2>You decide what is always loaded.</h2>
-      <p>Pin a note and every agent sees it in full, every session. Only you can pin, from your own terminal; an agent
-        that tries is undone.</p></li>
-  </ol>
 </section>
 
 <section class="band" id="how">
@@ -203,6 +185,7 @@
   <p class="foot-links"><a href="https://github.com/SanyamWadhwa07/sapwood">Source</a><a href="https://github.com/SanyamWadhwa07/sapwood/issues">Report a problem</a></p>
 </footer>
 <script src="https://unpkg.com/lenis@1.1.20/dist/lenis.min.js" defer></script>
-<script src="rings.js" defer></script>
+<script src="page.js" defer></script>
+<script src="journey.js" defer></script>
 </body>
 </html>
