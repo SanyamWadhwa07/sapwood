@@ -24,7 +24,8 @@ connected agent once, and the others know it in their next session.
    or two notes that clearly match it. Most prompts match nothing and get nothing.
 4. **Everything else is one search away.** Agents search the rest when they need it.
 5. **Memory tidies itself.** Notes in use stay hot and in the index. Unused ones cool to warm, cold and
-   archive. Nothing is deleted, and no model is called.
+   archive, and topic hubs keep related notes together. An hourly job keeps the vault current even when no
+   agent is running. Nothing is deleted, and no model is called.
 6. **Untrusted notes wait for you.** A note an agent writes after reading a web page or an MCP tool is
    held back until you approve it.
 
@@ -44,7 +45,7 @@ and unzip the `sapwood` folder into your agent's skills folder.
 
 **2. Ask your agent to set it up**
 
-Open Claude Code, Codex or Antigravity and type `set up sapwood`. The agent asks four questions in
+Open Claude Code, Codex or Antigravity and type `set up sapwood`. The agent asks a few questions in
 one message:
 
 | It asks | You might answer |
@@ -53,12 +54,14 @@ one message:
 | How often should it tidy up? | `daily` (or every `session`, `hourly`, or an interval such as `8h`) |
 | Which theme and plugins, for a new vault? | `coder` (or `forest`, `paper`, `bare`, `none`) |
 | Which tools should share it? | Claude Code, Codex and Antigravity |
+| Point Claude Code's own memory folder at the vault? | Yes (recommended): every Claude Code project, in any folder, then reads and writes the same notes |
 
 **3. Check the changes, then say yes**
 
 The agent shows a diff of every file setup would change, such as your Claude Code settings and Codex
-hooks. Nothing is written until you say yes. Each file is backed up first, and uninstall removes
-exactly what setup added.
+hooks, and the hourly tidy job it would add (Task Scheduler on Windows, cron on macOS and Linux).
+Nothing is written until you say yes. Each file is backed up first, and uninstall removes exactly what
+setup added.
 
 **4. Start a new session**
 
@@ -112,6 +115,7 @@ function sapwood { py -3 "$HOME\.sapwood\bin\sapwood.py" @args }
 | connect Cursor, OpenCode, Claude Desktop or another MCP tool | `sapwood setup --harness mcp` prints the line to add |
 | get nightly merge and contradiction proposals | `sapwood consolidate --backend codex --dry-run`, then `sapwood schedule --at 03:00 --yes` |
 | disconnect a tool | `sapwood uninstall --harness codex --yes` (your notes stay) |
+| stop the hourly tidy | `sapwood uninstall --harness schedule --yes` |
 
 To update Sapwood, run `npx skills add SanyamWadhwa07/sapwood` again and ask your agent to "update sapwood".
 
@@ -167,8 +171,10 @@ without memory has not been run yet.
 | archive | Replaced by a newer note, or unused for 180 days | No; `find --all` |
 
 Score is the sum over uses of `weight × 0.5 ^ (age in days / 7)`, where opening a note weighs 1 and
-appearing in search results weighs 0.2. The tidy pass that applies these rules runs at session start when
-your cadence has elapsed or a note has changed, under a lock, with no model calls.
+appearing in search results weighs 0.2. The tidy pass that applies these rules runs at session start and
+from the hourly job, whenever your cadence has elapsed or a note has changed, under a lock, with no model
+calls. Several agent sessions can run at once in different folders: a note one saves is handed to the
+others when their prompt matches it, and is in every new session's index.
 [`skills/sapwood/reference/`](skills/sapwood/reference) documents the note format, scoring, trust rules,
 and exactly what each tool gets.
 

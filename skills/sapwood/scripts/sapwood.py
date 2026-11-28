@@ -89,7 +89,14 @@ def note_text(fields, body):
 
 def create_note(notes_dir, name, description, body, kind=None, topics=None, source=None,
                 scope=None, supersedes=None, trust="agent", flags=None):
-    stem = unique_stem(notes_dir, name)
+    os.makedirs(notes_dir, exist_ok=True)
+    while True:  # claim the file name atomically: two sessions saving the same name must not overwrite
+        stem = unique_stem(notes_dir, name)
+        try:
+            os.close(os.open(os.path.join(notes_dir, stem + ".md"), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            break
+        except FileExistsError:
+            continue
     day = c.today()
     fields = {
         "name": stem, "description": description.strip()[:150], "type": "memory", "kind": kind,
@@ -174,21 +181,24 @@ def prune_log(state, now, keep_days, min_bytes=1_000_000):
 
 # ---------------------------------------------------------------- maintain
 
-def maintain(cfg=None, force=False, now=None):
-    """Rescore and retier every note, regenerate MEMORY.md and hubs. Returns a summary, or None if skipped."""
+def maintain(cfg=None, force=False, now=None, vectors=True):
+    """Rescore and retier every note, regenerate MEMORY.md and hubs. Returns a summary, or None if skipped.
+    vectors=False skips the embedding update, which may load or download a model: hooks have a time limit."""
     cfg = cfg or c.load_config()
+    if c.vault_missing(cfg):
+        return None
     state = c.load_state()
     now = now or c.now_utc()
     if not force and not due(cfg, state, now):
         return None
     try:
         with c.lock():
-            return _maintain(cfg, state, now)
+            return _maintain(cfg, state, now, vectors)
     except c.Busy:
         return None
 
 
-def _maintain(cfg, state, now):
+def _maintain(cfg, state, now, vectors=True):
     L = c.layout(cfg)
     os.makedirs(L["notes"], exist_ok=True)
     os.makedirs(L["topics"], exist_ok=True)
@@ -319,7 +329,7 @@ def _maintain(cfg, state, now):
                            % len(broken))
     try:
         import search
-        search.build_index(notes, tiers)
+        search.build_index(notes, tiers, vectors=vectors)
     except ImportError:
         pass
     prune_log(state, now, keep_days=max(cfg["archive_after_days"], 8 * cfg["half_life_days"]))
@@ -414,6 +424,9 @@ def cmd_maintain(args):
 
 def cmd_add(args):
     cfg = c.load_config()
+    if c.vault_missing(cfg):
+        raise SystemExit("sapwood: the vault is not at %s. If you moved it, run setup --vault <new path> --yes."
+                         % cfg["vault"])
     L = c.layout(cfg)
     body = args.body
     if body == "-" or (body is None and not sys.stdin.isatty()):
@@ -576,6 +589,60 @@ def cmd_consolidate(args):
     consolidate.run(cfg, backend=args.backend, dry_run=args.dry_run)
 
 
+TIDY_TASK = "Sapwood tidy"
+CRON_MARK = "# sapwood tidy"
+
+
+def tidy_job(remove=False):
+    """The hourly OS job that runs `maintain --if-due`, so tiers, the index, topic hubs, links and the
+    dashboard stay current even on days no agent session starts. Returns (what it does, apply)."""
+    import platform
+    import shlex
+    import subprocess
+    script = os.path.join(c.home(), "bin", "sapwood.py")
+    if platform.system() == "Windows":
+        windowless = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")  # no console window every hour
+        exe = windowless if os.path.isfile(windowless) else sys.executable
+        cmd = (["schtasks", "/Delete", "/TN", TIDY_TASK, "/F"] if remove else
+               ["schtasks", "/Create", "/SC", "HOURLY", "/TN", TIDY_TASK, "/F",
+                "/TR", '"%s" "%s" maintain --if-due --quiet' % (exe, script)])
+        what = " ".join(cmd)
+
+        def apply():
+            out = subprocess.run(cmd, capture_output=True, text=True)
+            return out.returncode == 0, (out.stdout or out.stderr).strip()
+    else:
+        line = "0 * * * * %s %s maintain --if-due --quiet %s" % (shlex.quote(sys.executable), shlex.quote(script),
+                                                                 CRON_MARK)
+        what = "remove the crontab line marked %r" % CRON_MARK if remove else "add to your crontab: " + line
+
+        def apply():
+            cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
+            keep = [ln for ln in (cur.stdout if cur.returncode == 0 else "").splitlines() if CRON_MARK not in ln]
+            out = subprocess.run(["crontab", "-"], input="\n".join(keep + ([] if remove else [line])) + "\n",
+                                 capture_output=True, text=True)
+            return out.returncode == 0, out.stderr.strip()
+
+    def safe_apply():
+        try:
+            return apply()
+        except OSError as e:  # no schtasks or crontab on this system
+            return False, str(e)
+    return what, safe_apply
+
+
+def tidy_job_present():
+    import platform
+    import subprocess
+    try:
+        if platform.system() == "Windows":
+            return subprocess.run(["schtasks", "/Query", "/TN", TIDY_TASK], capture_output=True).returncode == 0
+        out = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
+        return out.returncode == 0 and CRON_MARK in out.stdout
+    except OSError:
+        return False
+
+
 def cmd_schedule(args):
     import platform
     import subprocess
@@ -682,8 +749,16 @@ SETUP_QUESTIONS = """Ask the user, in one message:
   3. For a new vault, a pack (theme plus plugins):
 {packs}
   4. Which agent tools to connect: claude-code, codex, antigravity (others get an AGENTS.md block).
-Then run: sapwood.py setup --vault "<path>" --cadence <c> [--pack <p>] --harness <tool> ...
-It prints what it would do; after the user agrees, run it again with --yes."""
+  5. If Claude Code is one of them: point Claude Code's own memory folder at the vault (vault), so every
+     Claude Code project reads and writes the same notes, or keep its per-project memory (keep), with
+     Sapwood loaded through hooks only. Recommended: vault.
+Then run: sapwood.py setup --vault "<path>" --cadence <c> [--pack <p>] --harness <tool> ... [--claude-memory vault|keep]
+It prints what it would do, including an hourly tidy job (--no-schedule to skip); after the user agrees,
+run it again with --yes."""
+CLAUDE_MEMORY_QUESTION = ("sapwood: one more question for the user, since Claude Code is connected: point Claude "
+                          "Code's own memory folder at the vault (--claude-memory vault, recommended: every Claude "
+                          "Code project then reads and writes the same notes), or keep its per-project memory "
+                          "(--claude-memory keep: Sapwood is still loaded through hooks)?")
 
 
 def cadence_arg(value):
@@ -737,11 +812,16 @@ def cmd_setup(args):
             raise SystemExit("sapwood: %s will be a new vault. Ask the user which pack they want:\n%s"
                              % (vault, starter.describe()))
         theme, plugins = starter.resolve_pack(args.pack, args.theme, args.plugins)
+    harnesses = ["obsidian"] + (args.harness or [])
+    claude_memory = args.claude_memory or old.get("claude_memory") or ("vault" if old.get("claude_native") else None)
+    if "claude-code" in harnesses and claude_memory is None:
+        raise SystemExit(CLAUDE_MEMORY_QUESTION)
+    schedule = False if args.no_schedule else old.get("schedule", True)
     bin_dir = os.path.join(c.home(), "bin")
     cfg = dict(c.DEFAULTS)
     cfg.update(old)
     cfg.update({"vault": vault, "folder": folder, "cadence": cadence, "cmd": default_cmd(bin_dir),
-                "version": c.VERSION})
+                "version": c.VERSION, "claude_memory": claude_memory or "vault", "schedule": schedule})
     L = c.layout(cfg)
     print("sapwood: memory in %s (%s), tidied %s." % (
         L["base"], "new vault" if new_vault else "existing vault", cadence_text(cadence)))
@@ -749,7 +829,12 @@ def cmd_setup(args):
         print("sapwood: theme %s; plugins %s (from GitHub releases)." % (
             starter.THEMES[theme][0] if theme else "Obsidian default",
             ", ".join(starter.PLUGINS[p][2] for p in plugins) or "none"))
-    harnesses = ["obsidian"] + (args.harness or [])
+    if "claude-code" in harnesses:
+        print("sapwood: Claude Code's memory folder: %s." % (
+            "the vault (every project shares it)" if cfg["claude_memory"] == "vault" else "left as it is"))
+    what, apply_schedule = tidy_job(remove=not schedule)
+    print("sapwood: hourly tidy, so the vault stays current without an agent session: %s"
+          % (what if schedule else "off (--no-schedule)"))
     if not args.yes:
         install.run(cfg, harnesses, apply=False)
         return
@@ -758,12 +843,16 @@ def cmd_setup(args):
         print("sapwood: created the vault (%d KB downloaded)." % (rep["bytes"] // 1024))
     install_scripts()
     saved = c.load_json(c.config_path(), {}) or {}
-    saved.update({k: cfg[k] for k in ("vault", "folder", "cadence", "cmd", "version")})
+    saved.update({k: cfg[k] for k in ("vault", "folder", "cadence", "cmd", "version", "claude_memory", "schedule")})
     c.save_json(c.config_path(), saved)
     merged = c.load_config()
     res = maintain(merged, force=True)
     obsidian.write_base(merged)
     install.run(merged, harnesses, apply=True)
+    if schedule or tidy_job_present():
+        ok, msg = apply_schedule()
+        print("sapwood: hourly tidy %s%s" % ("scheduled" if schedule else "removed",
+                                            "" if ok else " FAILED: %s (run setup again, or skip with --no-schedule)" % msg))
     print("sapwood: scripts in %s; agents call: %s" % (bin_dir, merged["cmd"]))
     if res:
         print("sapwood: %d notes, MEMORY.md %d chars." % (res["notes"], res["memory_chars"]))
@@ -785,7 +874,19 @@ def cmd_import(args):
 
 def cmd_uninstall(args):
     import install
-    install.run(c.load_config(), args.harness, apply=args.yes, remove=True)
+    cfg = c.load_config()
+    if "schedule" in args.harness:
+        what, apply = tidy_job(remove=True)
+        print("sapwood: will %s" % what)
+        if args.yes:
+            ok, msg = apply()
+            print("sapwood: hourly tidy %s" % ("removed" if ok else "not removed: " + msg))
+            saved = c.load_json(c.config_path(), {}) or {}
+            saved["schedule"] = False
+            c.save_json(c.config_path(), saved)
+    rest = [h for h in args.harness if h != "schedule"]
+    if rest:
+        install.run(cfg, rest, apply=args.yes, remove=True)
 
 
 def main(argv=None):
@@ -801,6 +902,9 @@ def main(argv=None):
     s.add_argument("--plugins", help="override the pack's plugins, comma-separated (or none)")
     s.add_argument("--harness", action="append", choices=["claude-code", "codex", "antigravity", "agents-md", "mcp"],
                    help="connect this agent tool (repeatable); agents-md and mcp print what to add elsewhere")
+    s.add_argument("--claude-memory", choices=["vault", "keep"],
+                   help="point Claude Code's own memory folder at the vault, or keep its per-project memory")
+    s.add_argument("--no-schedule", action="store_true", help="don't add the hourly tidy job")
     s.add_argument("--yes", action="store_true", help="do it; without this, setup only shows what it would do")
     s.add_argument("--open", action="store_true", help="open the vault in Obsidian afterwards")
     s.set_defaults(func=cmd_setup)
@@ -848,7 +952,7 @@ def main(argv=None):
 
     s = sub.add_parser("uninstall", help="remove Sapwood's hooks from agent tools (notes are kept)")
     s.add_argument("--harness", action="append", required=True,
-                   choices=["obsidian", "claude-code", "codex", "antigravity"])
+                   choices=["obsidian", "claude-code", "codex", "antigravity", "schedule"])
     s.add_argument("--yes", action="store_true", help="apply after showing the changes")
     s.set_defaults(func=cmd_uninstall)
 

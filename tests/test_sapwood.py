@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from datetime import timedelta
@@ -290,6 +291,18 @@ class TrustHardeningTest(Env):
         self.assertEqual(c.load_note(self.path(stem))["trust"], "quarantined")
         self.assertNotIn("tip", self.memory())
 
+    def test_a_web_session_holds_only_what_its_own_call_could_have_written(self):
+        now = time.time()
+        c.save_json(self.hook._session_file("long"), {"external": ["WebFetch"], "since": now - 3600})
+        self.tool("long", "Bash", {"command": "pytest"})  # an earlier shell call ends the window here
+        other = self.note("from-another-session", "Saved by a clean session meanwhile")
+        os.utime(self.path(other), (now - 30, now - 30))
+        self.tool("long", "Read", {"file_path": "README.md"})  # reads can't write: no check
+        stem = self.note("written-now", "Saved during this call")
+        self.tool("long", "Bash", {"command": "python make_notes.py"})
+        self.assertEqual(c.load_note(self.path(stem))["trust"], "quarantined")
+        self.assertEqual(c.load_note(self.path(other))["trust"], "agent")
+
     def test_desktop_app_interface_tools_do_not_hold_notes(self):
         for tool in ("mcp__ccd_turn__update_plan", "mcp__ccd_turn__wrap_up", "mcp__ccd_session__mark_chapter"):
             self.tool("d", tool)
@@ -395,6 +408,46 @@ class TrustHardeningTest(Env):
                 mock.patch.object(search, "_MODEL", None):
             self.assertIsNone(search.model())
             self.assertEqual([r["stem"] for r in search.find(self.cfg, "deploy fridays")], ["deploy-days"])
+
+
+class EdgeCaseTest(Env):
+    def test_a_moved_vault_is_never_recreated_empty(self):
+        self.note("a", "Alpha")
+        moved = self.vault + "-moved"
+        os.rename(self.vault, moved)
+        self.assertIsNone(self.maintain())
+        with self.assertRaises(SystemExit), redirect_stdout(io.StringIO()):
+            sapwood.main(["add", "--name", "b", "--description", "Beta", "--body", "b"])
+        self.assertFalse(os.path.exists(self.vault))
+
+    def test_a_briefly_locked_file_is_retried(self):
+        path = os.path.join(self.L["notes"], "locked.md")
+        real = os.replace
+        calls = []
+
+        def flaky(src, dst):
+            calls.append(dst)
+            if len(calls) < 3:
+                raise PermissionError("in use")
+            return real(src, dst)
+
+        with mock.patch("os.replace", flaky), mock.patch("time.sleep"):
+            c.write_text(path, "ok\n")
+        self.assertEqual((c.read_text(path), len(calls)), ("ok\n", 3))
+
+    def test_session_start_never_loads_the_embedding_model(self):
+        import hook
+        self.note("a", "Alpha")
+        with mock.patch.object(search, "update_vectors") as vec:
+            hook.session_start(self.cfg, {"cwd": self.tmp}, "codex")
+        vec.assert_not_called()
+
+    def test_two_saves_of_one_name_never_overwrite(self):
+        first = self.note("same", "First")
+        os.remove(os.path.join(self.L["notes"], first + ".md"))
+        open(os.path.join(self.L["notes"], "same.md"), "w").close()  # another session claimed the name a moment ago
+        second = self.note("same", "Second")
+        self.assertEqual(second, "same-2")
 
 
 class ThreeSessionsTest(Env):
@@ -1059,8 +1112,16 @@ class SetupTest(unittest.TestCase):
         import starter
         self._fetch = mock.patch.object(starter, "release_file", fake_release)
         self._fetch.start()
+        self.jobs = []  # never touch the real Task Scheduler or crontab from a test
+        self._job = mock.patch.object(sapwood, "tidy_job", lambda remove=False: (
+            "job", lambda: self.jobs.append("remove" if remove else "create") or (True, "")))
+        self._job.start()
+        self._present = mock.patch.object(sapwood, "tidy_job_present", lambda: bool(self.jobs) and self.jobs[-1] == "create")
+        self._present.start()
 
     def tearDown(self):
+        self._present.stop()
+        self._job.stop()
         self._fetch.stop()
         self._env.stop()
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -1080,11 +1141,40 @@ class SetupTest(unittest.TestCase):
         self.assertIn("which pack", str(e.exception))
 
     def test_dry_run_creates_nothing(self):
-        out = self.setup("--vault", self.vault, "--cadence", "daily", "--pack", "coder", "--harness", "claude-code")
+        out = self.setup("--vault", self.vault, "--cadence", "daily", "--pack", "coder", "--harness", "claude-code",
+                         "--claude-memory", "vault")
         self.assertFalse(os.path.exists(self.vault))
         self.assertFalse(os.path.exists(c.config_path()))
         self.assertIn("new vault", out)
         self.assertIn("Code Styler", out)
+        self.assertIn("hourly tidy", out)
+        self.assertEqual(self.jobs, [])
+
+    def test_claude_memory_folder_is_asked_not_assumed(self):
+        with self.assertRaises(SystemExit) as e:
+            self.setup("--vault", self.vault, "--cadence", "daily", "--pack", "bare", "--harness", "claude-code")
+        self.assertIn("--claude-memory vault", str(e.exception))
+
+    def test_keep_leaves_claude_memory_where_it_is(self):
+        self.setup("--vault", self.vault, "--cadence", "daily", "--pack", "bare", "--harness", "claude-code",
+                   "--claude-memory", "keep", "--yes")
+        settings = json.loads(c.read_text(os.path.join(self.user, ".claude", "settings.json")))
+        self.assertNotIn("autoMemoryDirectory", settings)
+        self.assertIn("SessionStart", settings["hooks"])
+        self.assertFalse(c.load_config()["claude_native"])
+        self.setup("--claude-memory", "vault", "--harness", "claude-code", "--yes")
+        settings = json.loads(c.read_text(os.path.join(self.user, ".claude", "settings.json")))
+        self.assertEqual(settings["autoMemoryDirectory"], c.posix(os.path.join(self.vault, "notes")))
+        self.assertTrue(c.load_config()["claude_native"])
+
+    def test_hourly_tidy_is_scheduled_and_can_be_removed(self):
+        self.setup("--vault", self.vault, "--cadence", "8h", "--pack", "bare", "--yes")
+        self.assertEqual((self.jobs, c.load_config()["schedule"]), (["create"], True))
+        with redirect_stdout(io.StringIO()):
+            sapwood.main(["uninstall", "--harness", "schedule", "--yes"])
+        self.assertEqual((self.jobs, c.load_config()["schedule"]), (["create", "remove"], False))
+        self.setup("--yes")  # re-running setup keeps your choice
+        self.assertEqual(self.jobs, ["create", "remove"])
 
     def test_new_vault_with_pack(self):
         out = self.setup("--vault", self.vault, "--cadence", "session", "--pack", "forest", "--yes")

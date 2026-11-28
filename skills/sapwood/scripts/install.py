@@ -140,7 +140,14 @@ def claude_code(cfg, remove=False):
             meta = {"previous_autoMemoryDirectory": prev}
         else:
             meta = {"previous_autoMemoryDirectory": info.get("previous_autoMemoryDirectory")}
-        new["autoMemoryDirectory"] = notes
+        if cfg.get("claude_memory", "vault") == "vault":
+            new["autoMemoryDirectory"] = notes
+        elif prev == notes:  # you chose to keep Claude Code's own memory folder: undo an earlier switch
+            earlier = info.get("previous_autoMemoryDirectory")
+            if earlier:
+                new["autoMemoryDirectory"] = earlier
+            else:
+                new.pop("autoMemoryDirectory", None)
         hooks.setdefault("SessionStart", []).append(
             {"matcher": SESSION_MATCHER, "hooks": [handler(cfg, "session-start", "claude-code", 30)]})
         hooks.setdefault("UserPromptSubmit", []).append({"hooks": [handler(cfg, "prompt", "claude-code", 10)]})
@@ -276,7 +283,8 @@ def run(cfg, harnesses, apply=False, remove=False):
     for h in harnesses:
         if remove:
             installed.pop(h, None)
-    cfg["claude_native"] = "claude-code" in installed
+    # Claude Code loads MEMORY.md itself only when its memory folder is the vault's; otherwise the hook sends it
+    cfg["claude_native"] = "claude-code" in installed and cfg.get("claude_memory", "vault") == "vault"
     saved = c.load_json(c.config_path(), {}) or {}
     saved.update({"installed": installed, "claude_native": cfg["claude_native"]})
     c.save_json(c.config_path(), saved)

@@ -107,7 +107,7 @@
         <code>/plugin install sapwood@sapwood</code>. Or <a href="https://github.com/SanyamWadhwa07/sapwood/releases/latest/download/sapwood-skill.zip">download the skill</a>
         and unzip the <code>sapwood</code> folder into your agent's skills folder.</p></li>
     <li><h3>Ask your agent to set it up</h3>
-      <p>Open Claude Code, Codex or Antigravity and type <code>set up sapwood</code>. It asks four questions in one
+      <p>Open Claude Code, Codex or Antigravity and type <code>set up sapwood</code>. It asks a few questions in one
         message:</p>
       <dl class="qa">
         <div><dt>Where should memory live?</dt><dd>A new vault, say <code>D:\Agent Memory</code>, or a folder in a vault
@@ -117,11 +117,13 @@
         <div><dt>Which theme and plugins?</dt><dd>For a new vault: <code>coder</code>, <code>forest</code>,
           <code>paper</code>, <code>bare</code> or <code>none</code>.</dd></div>
         <div><dt>Which tools should share it?</dt><dd>Any of Claude Code, Codex and Antigravity.</dd></div>
+        <div><dt>Point Claude Code's memory folder at the vault?</dt><dd>Yes is recommended: every Claude Code project,
+          in any folder, then reads and writes the same notes.</dd></div>
       </dl></li>
     <li><h3>Check the changes, then say yes</h3>
-      <p>The agent shows a diff of every file setup would change, such as your Claude Code settings and Codex hooks.
-        Nothing is written until you say yes. Each file is backed up first, and uninstall removes exactly what setup
-        added.</p></li>
+      <p>The agent shows a diff of every file setup would change, such as your Claude Code settings and Codex hooks,
+        and the hourly job that keeps the vault tidy when no agent is running. Nothing is written until you say yes.
+        Each file is backed up first, and uninstall removes exactly what setup added.</p></li>
     <li><h3>Start a new session</h3>
       <p>Memory loads when a session starts, so open a new one in each tool. In Codex, approve Sapwood's hooks once
         with <code>/hooks</code>. To check, ask the agent "what is in my Sapwood memory?"</p></li>

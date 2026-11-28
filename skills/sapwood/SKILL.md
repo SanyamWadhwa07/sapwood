@@ -34,14 +34,18 @@ and do not guess any answer:
    `bare` or `none`; or their own `--theme` and `--plugins`. Setup prints what each pack contains.
 4. **Which agent tools:** any of `claude-code`, `codex`, `antigravity`. For any other tool, say you
    will print a block to paste into its AGENTS.md (`--harness agents-md`).
+5. **If Claude Code is one of them, its memory folder:** point Claude Code's own memory folder at the
+   vault (`--claude-memory vault`, recommended: every Claude Code project, in any folder, then reads
+   and writes the same notes), or keep its per-project memory (`--claude-memory keep`).
 
 Then:
 
 ```
-python $S/sapwood.py setup --vault "<path>" --cadence <cadence> --pack <pack> --harness claude-code --harness codex
+python $S/sapwood.py setup --vault "<path>" --cadence <cadence> --pack <pack> --harness claude-code --harness codex --claude-memory vault
 ```
 
-This shows what it would create and a diff of every config file it would change, and writes
+This shows what it would create, a diff of every config file it would change, and the hourly tidy
+job it would add (Task Scheduler on Windows, cron elsewhere; `--no-schedule` skips it), and writes
 nothing. Show the user, and only after they say yes, run the same command with `--yes` (add
 `--open` to open the vault in Obsidian). Re-running `setup --yes` later is the update command: it
 refreshes the installed scripts and changes nothing that is already in place.

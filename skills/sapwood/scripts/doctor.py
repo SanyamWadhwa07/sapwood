@@ -33,7 +33,8 @@ def checks(cfg):
     if os.path.isdir(L["notes"]):
         add(OK, "vault notes at %s (%d notes)" % (L["notes"], len(c.note_files(L["notes"]))))
     else:
-        add(FAIL, "no notes folder at %s" % L["notes"], "run setup again")
+        add(FAIL, "no notes folder at %s" % L["notes"],
+            "if you moved the vault, run: sapwood.py setup --vault <new path> --yes; otherwise run setup again")
     try:
         mem = c.read_text(L["memory_md"])
         status = OK if len(mem) <= cfg["index_chars"] + 200 else WARN

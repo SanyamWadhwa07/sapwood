@@ -213,6 +213,8 @@ def refresh(cfg, vectors=True):
     all the time (Claude Code's own memory writes files directly), and those must be findable now,
     not after the next maintain. vectors=False keeps the prompt hook fast: no model load."""
     notes_dir = layout(cfg)["notes"]
+    if not os.path.isdir(notes_dir):  # a moved vault or an unplugged drive: keep the index we have
+        return
     try:
         built = os.path.getmtime(index_path())
         # >= because file times tick coarsely on some systems (about 4 ms on Linux): a tie may hide a change

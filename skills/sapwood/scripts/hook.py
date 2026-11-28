@@ -129,20 +129,30 @@ def is_external_session(session):
     return external_since(session) is not None
 
 
+def can_write(tool):
+    return tool in SHELL_TOOLS or tool in WRITE_TOOLS or (is_own_tool(tool) and tool.endswith("add"))
+
+
 def hold_session_writes(L, session):
-    """Once a session has read web or MCP content, hold every note whose text changed after that,
-    however it was written (any add flags, a shell redirect, a relative path, a plain file write).
-    A change by another session in the same minutes gets held too; that errs on the safe side."""
+    """After a session has read web or MCP content, hold every note whose text changed while its latest
+    write-capable tool ran, however it was written (any add flags, a shell redirect, a relative path,
+    a plain file write). The window starts where the session's previous write-capable call ended, so
+    another session's note is held only if it was saved during that call; that errs on the safe side."""
     import sapwood
     since = external_since(session)
     if since is None or not os.path.isdir(L["notes"]):
         return
+    path = _session_file(session)
+    data = c.load_json(path, {}) or {}
+    start = max(since, float(data.get("last_write_tool") or 0))
+    data["last_write_tool"] = time.time()
+    c.save_json(path, data)
     state = c.load_state()
     hashes = state.get("hashes", {})
     approved = c.records("approved")
     entries = []
     for e in os.scandir(L["notes"]):
-        if not e.name.endswith(".md") or e.stat().st_mtime < since - 1.0:  # some file systems keep whole seconds
+        if not e.name.endswith(".md") or e.stat().st_mtime < start - 1.0:  # some file systems keep whole seconds
             continue
         if e.name == "MEMORY.md":
             if c.read_text(e.path) != state.get("memory_md"):
@@ -238,7 +248,7 @@ def session_start(cfg, payload, harness):
     import sapwood
     L = c.layout(cfg)
     before = _read_or_none(L["memory_md"])
-    sapwood.maintain(cfg)
+    sapwood.maintain(cfg, vectors=False)  # loading or downloading the embedding model could pass the hook's time limit
     parts, loaded = [], set()
     if harness == "claude-code" and cfg.get("claude_native"):
         # Claude Code loads MEMORY.md itself, and its docs don't say whether that happens before or after
@@ -340,7 +350,8 @@ def post_tool(cfg, payload, harness):
             return
         log_and_guard(cfg, L, payload, harness, tool, tool_input, session)
     finally:
-        hold_session_writes(L, session)
+        if can_write(tool):  # reads, searches and app tools can't save a note
+            hold_session_writes(L, session)
 
 
 def log_and_guard(cfg, L, payload, harness, tool, tool_input, session):

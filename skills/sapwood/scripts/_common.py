@@ -318,7 +318,20 @@ def write_text(path, text):
     tmp = "%s.%d.sapwood-tmp" % (path, os.getpid())
     with open(tmp, "wb") as fh:
         fh.write(text.encode("utf-8"))
-    os.replace(tmp, path)
+    for attempt in range(5):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:  # Windows: OneDrive, an antivirus or an editor can hold the file for a moment
+            if attempt == 4:
+                os.remove(tmp)
+                raise
+            time.sleep(0.1 * (attempt + 1))
+
+
+def vault_missing(cfg):
+    """The vault folder is gone (moved, renamed, an unplugged drive). Sapwood must not recreate it empty."""
+    return not os.path.isdir(cfg["vault"])
 
 
 def write_if_changed(path, text):

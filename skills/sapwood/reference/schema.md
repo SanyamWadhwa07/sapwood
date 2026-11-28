@@ -67,9 +67,11 @@ Nothing is deleted. A cold note comes back to hot as soon as agents use it again
 ## Trust
 
 - `agent`: written by an agent in a session that read no web or MCP content.
-- `quarantined` (held): tripped the secret scan or the injection scan, or changed after its session
-  used a web, browser or MCP tool, however it was written. The Claude desktop app's own interface tools
-  (task list, chapters, panes, settings) don't count; its PR, connector and transcript tools do. Lines added to `MEMORY.md` in such a session
+- `quarantined` (held): tripped the secret scan or the injection scan, or changed while a session that
+  had used a web, browser or MCP tool ran a tool that can write (a shell command, a file write, `add`),
+  however it was written. The window is that one call, so a note another session saves at that moment
+  is held too. The Claude desktop app's own interface tools (task list, chapters, panes, settings)
+  don't count as outside content; its PR, connector and transcript tools do. Lines added to `MEMORY.md` in such a session
   become held notes. Never in `MEMORY.md` or any injected context, topics included; `get` prints a
   warning. Each hold is a file in `~/.sapwood/held/`, so editing the note's `trust:` line does not
   release it; only `approve` does.
@@ -81,7 +83,8 @@ Nothing is deleted. A cold note comes back to hot as soon as agents use it again
 
 ## Maintenance
 
-`maintain` runs at session start when the cadence has elapsed (`session`, `hourly`, `daily`, or an interval such as `8h`)
+`maintain` runs at session start, and from an hourly job setup adds (Task Scheduler on Windows, a
+crontab line elsewhere), when the cadence has elapsed (`session`, `hourly`, `daily`, or an interval such as `8h`)
 or a note changed since the last pass, so a note one agent saves is in the next session's index everywhere. It runs under a
 lock so agents running at once do not collide. It turns lines added to `MEMORY.md` by hand or by an
 agent into notes, rewrites links by name to file names, rescans changed notes, rescores, rewrites
