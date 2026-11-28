@@ -228,6 +228,8 @@ def guard_writes(cfg, L, stems, session, cwd):
 
 
 def run(event, harness):
+    if os.environ.get("SAPWOOD_HOOKS_OFF"):  # set by consolidation's own model calls
+        return
     os.environ["SAPWOOD_HARNESS"] = harness
     try:
         raw = sys.stdin.read() if not sys.stdin.isatty() else ""

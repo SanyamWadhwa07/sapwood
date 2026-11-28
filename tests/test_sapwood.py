@@ -533,6 +533,69 @@ class ImportTest(Env):
         self.assertEqual(len(c.read_uses()), 3)
 
 
+class ConsolidateTest(Env):
+    def setUp(self):
+        super().setUp()
+        import consolidate
+        self.cons = consolidate
+        body = "Never push on Fridays because the deploy pipeline freezes over the weekend and nobody is on call"
+        self.note("no-friday-push", "Do not push on Fridays", body, topics=["ops"])
+        self.note("friday-freeze", "Friday deploy freeze", body + " to fix it", topics=["ops"])
+        self.note("unrelated", "Use the free Groq tier", "Paid APIs are off.", topics=["llm"])
+        self.note("poison", "Same as the Friday note", body, trust="quarantined", flags=["external"])
+        self.maintain()
+
+    def stub(self, reply, seen):
+        def call(prompt, s):
+            seen.append(prompt)
+            return reply, len(prompt) // 4, 50
+        return call
+
+    def test_candidates_find_duplicates_and_skip_quarantine(self):
+        notes = c.load_notes(self.L["notes"])
+        groups = self.cons.candidates(self.cfg, notes, c.parse_time("1970-01-01"))
+        self.assertEqual(groups[0], ["friday-freeze", "no-friday-push"])
+        self.assertFalse(any("poison" in g for g in groups))
+
+    def test_prompt_respects_the_cap(self):
+        notes = {n["stem"]: n for n in c.load_notes(self.L["notes"])}
+        prompt, included = self.cons.build_prompt(notes, [["friday-freeze", "no-friday-push"]], len(self.cons.PROMPT) + 50)
+        self.assertEqual(included, [])
+        self.assertLessEqual(len(prompt), len(self.cons.PROMPT) + 50)
+
+    def test_run_writes_inbox_and_apply_merges(self):
+        reply = ('Sure! {"proposals": [{"type": "merge", "notes": ["no-friday-push", "friday-freeze"], '
+                 '"reason": "same rule", "description": "No pushes on Fridays (deploy freeze)", "body": "Merged."},'
+                 '{"type": "merge", "notes": ["poison", "unrelated"], "reason": "x"}]}')
+        seen = []
+        with mock.patch.dict(self.cons.BACKENDS, {"codex": self.stub(reply, seen)}), redirect_stdout(io.StringIO()):
+            rec = self.cons.run(self.cfg, backend="codex")
+        self.assertNotIn("poison", seen[0])
+        self.assertEqual(rec["proposals"], 1)
+        inbox = c.read_text(self.L["inbox"])
+        self.assertIn("- [ ] merge", inbox)
+        c.write_text(self.L["inbox"], inbox.replace("- [ ] merge", "- [x] merge"))
+        done = self.cons.apply(self.cfg)
+        self.assertEqual(len(done), 1)
+        notes = {n["stem"]: n for n in c.load_notes(self.L["notes"])}
+        merged = [n for n in notes.values() if n["meta"].get("source") == "consolidation"][0]
+        self.assertEqual(sorted(merged["supersedes"]), ["friday-freeze", "no-friday-push"])
+        self.assertEqual(notes["no-friday-push"]["tier"], "archive")
+        self.assertEqual(self.cons.apply(self.cfg), [])
+        runs = [json.loads(x) for x in c.read_text(self.cons.runs_path()).splitlines()]
+        self.assertEqual(runs[0]["output_tokens"], 50)
+
+    def test_unknown_backend_is_refused(self):
+        with self.assertRaises(SystemExit):
+            self.cons.run(self.cfg, backend=None)
+
+    def test_hooks_are_off_inside_model_calls(self):
+        import hook
+        with mock.patch.dict(os.environ, {"SAPWOOD_HOOKS_OFF": "1"}), \
+                mock.patch.object(hook, "session_start", side_effect=AssertionError("ran")):
+            hook.run("session-start", "claude-code")
+
+
 GSD_SETTINGS = {
     "model": "opus",
     "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "node gsd-check-update.js"}]}],

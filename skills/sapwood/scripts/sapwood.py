@@ -427,9 +427,49 @@ def cmd_open(args):
         print(n["path"])
 
 
+def cmd_consolidate(args):
+    import consolidate
+    cfg = c.load_config()
+    if args.backend:
+        saved = c.load_json(c.config_path(), {}) or {}
+        saved.setdefault("consolidate", {})["backend"] = args.backend
+        c.save_json(c.config_path(), saved)
+        cfg = c.load_config()
+    consolidate.run(cfg, backend=args.backend, dry_run=args.dry_run)
+
+
+def cmd_schedule(args):
+    import platform
+    import subprocess
+    task = "Sapwood consolidate"
+    script = os.path.join(c.home(), "bin", "sapwood.py")
+    if platform.system() != "Windows":
+        h, m = args.at.split(":")
+        print("Add this line with `crontab -e`:\n%s %s * * * %s %s consolidate" % (int(m), int(h), sys.executable, script))
+        return
+    if args.remove:
+        cmd = ["schtasks", "/Delete", "/TN", task, "/F"]
+    else:
+        cmd = ["schtasks", "/Create", "/SC", "DAILY", "/TN", task, "/ST", args.at, "/F",
+               "/TR", '"%s" "%s" consolidate' % (sys.executable, script)]
+    print("sapwood: will run: " + " ".join(cmd))
+    if not args.yes:
+        print("sapwood: nothing changed. Re-run with --yes to %s the scheduled task."
+              % ("remove" if args.remove else "create"))
+        return
+    out = subprocess.run(cmd, capture_output=True, text=True)
+    print((out.stdout or out.stderr).strip())
+
+
 def cmd_review(args):
     cfg = c.load_config()
     L = c.layout(cfg)
+    if args.apply:
+        require_human("review --apply")
+        import consolidate
+        done = consolidate.apply(cfg)
+        print("\n".join("sapwood: " + d for d in done) or "sapwood: no ticked proposals in the inbox.")
+        return
     waiting = [n for n in c.load_notes(L["notes"]) if n["trust"] == "quarantined"]
     if not waiting:
         print("sapwood: nothing waiting for review.")
@@ -614,7 +654,19 @@ def main(argv=None):
 
     s = sub.add_parser("review", help="list notes waiting for review")
     s.add_argument("--open", action="store_true", help="also open them in Obsidian")
+    s.add_argument("--apply", action="store_true", help="apply the proposals you ticked in Sapwood Inbox.md")
     s.set_defaults(func=cmd_review)
+
+    s = sub.add_parser("consolidate", help="opt-in: ask one model for merge/supersede/contradiction proposals")
+    s.add_argument("--backend", choices=["claude", "codex", "openai"], help="and remember it")
+    s.add_argument("--dry-run", action="store_true", help="print the prompt; call nothing")
+    s.set_defaults(func=cmd_consolidate)
+
+    s = sub.add_parser("schedule", help="run consolidate daily (Windows Task Scheduler; prints a cron line elsewhere)")
+    s.add_argument("--at", default="03:00", help="HH:MM, local time")
+    s.add_argument("--remove", action="store_true")
+    s.add_argument("--yes", action="store_true", help="apply after showing the command")
+    s.set_defaults(func=cmd_schedule)
     s = sub.add_parser("stats", help="tier counts and index size")
     s.set_defaults(func=cmd_stats)
 
