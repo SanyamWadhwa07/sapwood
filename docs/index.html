@@ -3,12 +3,63 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sapwood: one memory for every coding agent</title>
-<meta name="description" content="Sapwood keeps what Claude Code, Codex and Antigravity learn as notes in an Obsidian vault on your machine. Notes your agents use stay at hand; the rest is one search away.">
+<title>Sapwood: one memory for Claude Code, Codex and more</title>
+<meta name="description" content="One long-term memory for Claude Code, Codex, Antigravity and any MCP client, kept as notes in your Obsidian vault. Open source, about 600 tokens a session.">
+<link rel="canonical" href="https://sapwood-memory.vercel.app/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="author" content="Sanyam Wadhwa">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Sapwood">
+<meta property="og:url" content="https://sapwood-memory.vercel.app/">
 <meta property="og:title" content="Sapwood: one memory for every coding agent">
-<meta property="og:description" content="Long-term memory shared by your coding agents, kept as notes in your Obsidian vault and tiered by use.">
+<meta property="og:description" content="Teach one agent once and every agent knows it next session. Shared memory for Claude Code, Codex and Antigravity, kept as notes in your Obsidian vault.">
 <meta property="og:image" content="https://sapwood-memory.vercel.app/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Sapwood logo and the line: one memory for every coding agent">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Sapwood: one memory for every coding agent">
+<meta name="twitter:description" content="Teach one agent once and every agent knows it next session. Shared memory for Claude Code, Codex and Antigravity, kept as notes in Obsidian.">
+<meta name="twitter:image" content="https://sapwood-memory.vercel.app/assets/og.png">
 <meta name="theme-color" content="#F4FAF2">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Sapwood",
+      "url": "https://sapwood-memory.vercel.app/",
+      "description": "Long-term memory shared by Claude Code, Codex, Antigravity and any MCP client, kept as plain Markdown notes in an Obsidian vault and tiered by use.",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Windows, macOS, Linux",
+      "softwareVersion": "0.1.1",
+      "license": "https://opensource.org/licenses/MIT",
+      "isAccessibleForFree": true,
+      "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+      "author": {"@type": "Person", "name": "Sanyam Wadhwa", "url": "https://github.com/SanyamWadhwa07"},
+      "sameAs": ["https://github.com/SanyamWadhwa07/sapwood"]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {"@type": "Question", "name": "How is Sapwood different from Claude Code's built-in memory?",
+         "acceptedAnswer": {"@type": "Answer", "text": "Claude Code's built-in memory is kept per project, and only Claude Code reads it. Sapwood points every project and every connected tool at one vault, loads a small index of the notes in use, and finds the rest by search. On the author's 222 notes it put the right note in the top five for 95% of questions; built-in memory, asked from the home folder, managed 7%."}},
+        {"@type": "Question", "name": "Which tools does Sapwood work with?",
+         "acceptedAnswer": {"@type": "Answer", "text": "Claude Code, Codex and Antigravity get hooks, so memory loads on its own. Cursor, OpenCode, Windsurf, Claude Desktop and other MCP clients connect through Sapwood's MCP server; Cursor and OpenCode have not been tested yet."}},
+        {"@type": "Question", "name": "Does Sapwood send my notes anywhere?",
+         "acceptedAnswer": {"@type": "Answer", "text": "No. Notes, the index and the usage log stay on your machine. Only consolidation, which is off unless you turn it on, sends candidate notes to the model you choose."}},
+        {"@type": "Question", "name": "How many tokens does it use?",
+         "acceptedAnswer": {"@type": "Answer", "text": "About 600 tokens for the index at the start of a session. Tidying memory makes no model calls, and the prompt hook adds about 75 tokens only when a prompt clearly matches a note."}},
+        {"@type": "Question", "name": "What if a web page tries to plant instructions in memory?",
+         "acceptedAnswer": {"@type": "Answer", "text": "A note an agent saves after reading a web page or an MCP tool is held back from every session until you approve it from your own terminal."}},
+        {"@type": "Question", "name": "Do I need Obsidian?",
+         "acceptedAnswer": {"@type": "Answer", "text": "No. Sapwood needs Python 3.8 or newer. Obsidian is how you browse and edit the notes, with each tier in its own colour."}}
+      ]
+    }
+  ]
+}
+</script>
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
 <link rel="icon" href="assets/favicon.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -241,6 +292,33 @@
     <li style="--a:#DADADA"><div class="swatch" aria-hidden="true"><i style="background:#202020"></i><i style="background:#DADADA"></i></div>
       <h3>bare</h3><p>Minimal and Git, nothing else.</p></li>
   </ul>
+</section>
+
+<section class="band" id="faq">
+  <h2>Questions</h2>
+  <div class="faq">
+    <details><summary>How is Sapwood different from Claude Code's built-in memory?</summary>
+      <p>Claude Code's built-in memory is kept per project, and only Claude Code reads it. Sapwood points every project
+        and every connected tool at one vault, loads a small index of the notes in use, and finds the rest by search. On
+        the author's 222 notes it put the right note in the top five for 95% of questions; built-in memory, asked from
+        the home folder, managed 7%.</p></details>
+    <details><summary>Which tools does Sapwood work with?</summary>
+      <p>Claude Code, Codex and Antigravity get hooks, so memory loads on its own. Cursor, OpenCode, Windsurf, Claude
+        Desktop and other MCP clients connect through Sapwood's MCP server; Cursor and OpenCode have not been tested
+        yet.</p></details>
+    <details><summary>Does Sapwood send my notes anywhere?</summary>
+      <p>No. Notes, the index and the usage log stay on your machine. Only consolidation, which is off unless you turn it
+        on, sends candidate notes to the model you choose.</p></details>
+    <details><summary>How many tokens does it use?</summary>
+      <p>About 600 tokens for the index at the start of a session. Tidying memory makes no model calls, and the prompt
+        hook adds about 75 tokens only when a prompt clearly matches a note.</p></details>
+    <details><summary>What if a web page tries to plant instructions in memory?</summary>
+      <p>A note an agent saves after reading a web page or an MCP tool is held back from every session until you
+        approve it from your own terminal.</p></details>
+    <details><summary>Do I need Obsidian?</summary>
+      <p>No. Sapwood needs Python 3.8 or newer. Obsidian is how you browse and edit the notes, with each tier in its own
+        colour.</p></details>
+  </div>
 </section>
 
 </main>

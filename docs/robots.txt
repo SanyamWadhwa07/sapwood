@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://sapwood-memory.vercel.app/sitemap.xml
