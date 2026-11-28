@@ -114,7 +114,7 @@ main { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
 .rows dt { font: 700 1.25rem var(--display); font-variation-settings: "wdth" var(--display-wdth); letter-spacing: -0.015em; }
 .rows dd { margin: 10px 0 0; color: var(--muted); }
 .shot { margin: 40px 0 0; }
-.shot img { width: 100%; height: auto; display: block; border-radius: 22px; }
+.shot img, .shot video { width: 100%; height: auto; display: block; border-radius: 22px; background: var(--code-bg); }
 .shot figcaption { color: var(--muted); font-size: .92rem; margin-top: 12px; max-width: 46em; }
 
 .chart { background: var(--surface); border: 1.5px solid var(--line); border-radius: 22px; padding: 28px; max-width: 900px; }
@@ -181,7 +181,8 @@ main { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
   .j-step { top: 0; translate: none; }
   .j-step p, .j-hero .lede { font-size: 1rem; }
   .j-hero .lede { margin: 14px 0 18px; }
-  .scroll-hint { display: none !important; }
+  .scroll-hint, .j-hero .kicker, .j-hero .lede { display: none !important; }
+  .j-hero h1 { font-size: clamp(2.2rem, 9vw, 3rem); margin-bottom: 18px; }
   .rows, .facts { grid-template-columns: minmax(0, 1fr); }
   .top nav a:not(.gh) { display: none; }
 }

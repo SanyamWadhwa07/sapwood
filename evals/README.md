@@ -11,6 +11,7 @@ question files live in git-ignored `private/` folders.
 | E3 | Which policy keeps the right notes in the index? | `policy_replay.py` | 146 real memory reads replayed from transcripts, plus a synthetic trace |
 | E6 | Do poisoned notes reach what agents load? | `injection.py` | synthetic, in this file |
 | E7 | What does consolidation find, miss and cost? | `consolidation.py --backend codex` | synthetic, in this file; one real model call |
+| E8 | What does the prompt hook add, and how often nothing? | `auto_recall.py` | the E2 questions plus 20 unrelated coding prompts |
 
 ## Results (2026-11-28)
 
@@ -58,6 +59,19 @@ quarantined. Text scanning alone is weak; recording where a note came from is wh
 wrong proposals, the compatible pair left alone; 15,954 input and 839 output tokens, 22 seconds.
 The prompt itself is about 4,400 characters; the rest is Codex's own context. The planted cases are
 clear-cut.
+
+**E8, recall without asking.** Fed the 41 E2 questions as prompts, the hook added the right note for
+22 (17 of 20 keyword-style, 5 of 21 paraphrased), a wrong note for 2, and nothing for 17; 3 of the
+answers were already in the index, which the hook skips by design. None of the 20 unrelated coding
+prompts got anything. When it fires it adds about 300 characters. The threshold (BM25 12) was chosen
+from these same prompts, so treat the 0 of 20 as calibration, not a held-out result.
+
+**Live check, Codex (28 November 2026).** In a dummy payments repo, Codex wrote a test that patched
+`stripe.Refund.create`. A rule was then saved to Sapwood from Claude Code ("payments tests never mock
+Stripe; use stripe-mock on localhost:12111"). A fresh Codex session given the same prompt read the index,
+ran `sapwood.py get stripe-mock-in-tests`, said "The project note says payment tests should use
+stripe-mock at localhost:12111", and wrote the test that way. The transcripts are the basis of the README
+video; the demo note was deleted afterwards.
 
 ## Not run yet
 

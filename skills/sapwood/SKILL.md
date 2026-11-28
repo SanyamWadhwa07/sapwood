@@ -63,7 +63,11 @@ an allow rule the user can add to skip permission prompts; never add it yourself
 
 - **Recall.** When the user refers to past work, preferences or decisions, or before you make a
   choice they may have an opinion on, run `sapwood.py find "<words>"` and then `sapwood.py get <name>`
-  for the one or two notes that fit. Do not read the whole folder.
+  for the one or two notes that fit. Do not read the whole folder. In tools with Sapwood's hooks, notes
+  that clearly match a prompt arrive on their own as "Sapwood memory that may be relevant"; open one
+  with `get` before relying on it.
+- **If something seems off** (no index at session start, saves failing), run `sapwood.py doctor` and
+  tell the user what it says to fix.
 - **Save.** When you learn something that should outlive this session (a preference, a correction,
   a decision and its reason, a fact about a project that the code does not show), save it:
 
@@ -87,6 +91,8 @@ an allow rule the user can add to skip permission prompts; never add it yourself
 | Command | What it does |
 |---|---|
 | `stats` | Notes per tier, index size and approximate tokens, last maintenance |
+| `doctor` | Check every piece of the install, run the hook command itself, and print what to fix |
+| `mcp` | Serve `find`, `get`, `add` over MCP stdio; `setup --harness mcp` prints how to register it per tool |
 | `maintain` | Rescore and retier now, regenerate `MEMORY.md` and topic hubs |
 | `review` | Notes waiting for the user's review, and consolidation proposals |
 | `open <name>` | Open a note in Obsidian (needs the Obsidian CLI and the app open) |

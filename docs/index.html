@@ -85,15 +85,32 @@
   </div>
 </section>
 
+<section class="band" id="demo">
+  <h2>See it work</h2>
+  <p class="wide">A real run on one machine. Codex writes a test that mocks Stripe. Claude Code saves the team's rule
+    to Sapwood once. A fresh Codex session reads that note and writes the test against stripe-mock instead.</p>
+  <figure class="shot">
+    <video src="assets/demo.mp4" poster="assets/demo-poster.jpg" muted loop playsinline controls preload="metadata"
+      width="1280" height="720" aria-label="Codex before and after Claude Code saves a rule to Sapwood"></video>
+    <figcaption>Commands and output from the session logs, trimmed for length, not edited.</figcaption>
+  </figure>
+</section>
+
 <section class="band" id="how">
   <h2>What runs where</h2>
   <dl class="rows">
     <div><dt>Hooks, not hope</dt>
       <dd>Agents rarely open memory on their own. Setup adds small hooks to each tool, so the index loads at session
         start and every read is counted. Each change is shown to you before it is made, and one command removes it.</dd></div>
+    <div><dt>Recall without asking</dt>
+      <dd>Before the agent sees your prompt, a hook adds the one or two notes that clearly match it. Most prompts match
+        nothing and get nothing, so ordinary coding costs no extra tokens.</dd></div>
     <div><dt>Search for the rest</dt>
       <dd>Full-text search with SQLite, plus optional embeddings that run on your CPU, for questions worded differently
         from the note.</dd></div>
+    <div><dt>Any MCP client</dt>
+      <dd>Cursor, OpenCode, Windsurf and Claude Desktop get the same memory through Sapwood's MCP server: find, get and
+        add, with the index delivered as the server's instructions.</dd></div>
     <div><dt>Consolidation, if you want it</dt>
       <dd>Once a night, one model call on your Codex or Claude plan proposes merges and flags contradictions. Nothing
         changes until you tick it.</dd></div>
@@ -122,6 +139,9 @@
     <div class="bar" style="--v:7"><span>Native Claude Code memory, home folder</span><b>7%</b></div>
   </div>
   <div class="facts">
+    <div><h3>Recall without asking</h3>
+      <p>Fed the same 41 questions as prompts, the hook added the right note for 22 and a wrong one for 2. None of 20
+        ordinary coding prompts got anything. When it fires it adds about 75 tokens.</p></div>
     <div><h3>What a session costs</h3>
       <p>About 600 tokens for the index, against a median of about 60 for native memory, which sees only 2 notes of the
         current project. Sapwood can search all 234. Finding and opening a note costs about 640 tokens; putting every
