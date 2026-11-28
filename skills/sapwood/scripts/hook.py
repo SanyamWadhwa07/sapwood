@@ -116,8 +116,8 @@ def external_since(session):
     if not session:
         return None
     data = c.load_json(_session_file(session), {}) or {}
-    if not data.get("external"):
-        return None
+    if not any(is_external_tool(t) for t in data.get("external", [])):  # re-checked, so marks made by
+        return None                                                     # an older, broader rule clear
     since = data.get("since")
     if since is None:  # marked by a version before 0.1.1, which kept only the last time
         t = c.parse_time(data.get("ts"))

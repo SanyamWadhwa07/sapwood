@@ -299,6 +299,8 @@ class TrustHardeningTest(Env):
         for tool in ("mcp__claude-in-chrome__get_page_text", "mcp__Claude_Browser__navigate", "mcp__ccd_pr__get_status",
                      "mcp__ccd_session_mgmt__list_events"):
             self.assertTrue(self.hook.is_external_tool(tool), tool)
+        c.save_json(self.hook._session_file("old"), {"external": ["mcp__ccd_turn__update_plan"], "since": 1.0})
+        self.assertFalse(self.hook.is_external_session("old"))  # marked by 0.1.0's broader rule
 
     def test_lines_added_to_memory_md_in_a_web_session_are_held(self):
         self.tool("w", "WebFetch")
