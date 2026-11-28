@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sapwood: one memory for every coding agent</title>
+<meta name="description" content="Sapwood keeps what Claude Code, Codex and Antigravity learn as notes in an Obsidian vault on your machine. Notes your agents use stay at hand; the rest is one search away.">
+<meta property="og:title" content="Sapwood: one memory for every coding agent">
+<meta property="og:description" content="Long-term memory shared by your coding agents, kept as notes in your Obsidian vault and tiered by use.">
+<meta property="og:image" content="https://sapwood-memory.vercel.app/assets/og.png">
+<meta name="theme-color" content="#F4FAF2">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="icon" href="assets/favicon.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,500..800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top" id="top">
+  <a class="brand" href="./" aria-label="Sapwood home"><img src="assets/logo.svg" alt="" width="30" height="30"><span>Sapwood</span></a>
+  <nav aria-label="Sections">
+    <a href="#story">How it works</a>
+    <a href="#numbers">Numbers</a>
+    <a href="#packs">Packs</a>
+    <a href="#install">Install</a>
+    <a class="gh" href="https://github.com/SanyamWadhwa07/sapwood">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="hero">
+  <div class="hero-text">
+    <p class="kicker">Long-term memory for coding agents</p>
+    <h1>One memory for every agent you code with.</h1>
+    <p class="lede">Sapwood keeps what Claude Code, Codex and Antigravity learn as notes in an Obsidian vault on
+      your machine. The notes your agents use stay at hand. The rest settles deeper, one search away.</p>
+    <div class="cmd" data-copy="npx skills add SanyamWadhwa07/sapwood">
+      <code><span class="prompt" aria-hidden="true">$</span> npx skills add SanyamWadhwa07/sapwood</code>
+      <button type="button" class="copy">Copy</button>
+    </div>
+    <div class="actions">
+      <a class="btn primary" href="#install">Install in two minutes</a>
+      <a class="btn" href="https://github.com/SanyamWadhwa07/sapwood">Read the code</a>
+    </div>
+    <ul class="works" aria-label="Works with">
+      <li>Claude Code</li><li>Codex</li><li>Antigravity</li><li>Cursor</li><li>OpenCode</li>
+    </ul>
+  </div>
+  <figure class="hero-rings">
+    <svg class="rings" viewBox="0 0 440 440" role="img" aria-label="Tree-ring diagram: each dot is a note, placed on the ring of its tier"></svg>
+  </figure>
+</section>
+
+<section class="silos" id="why">
+  <h2>Your agents don't share what they learn.</h2>
+  <p class="wide">You correct Claude Code on Monday, and Codex makes the same mistake on Tuesday. Each tool keeps its
+    own memory, in its own place, and none of them can read the others.</p>
+  <div class="islands">
+    <div class="island"><h3>Claude Code</h3><p>A folder per project. Other tools can't see it, and neither can your other projects.</p></div>
+    <div class="island"><h3>Codex</h3><p>Its own database. Nothing else reads it.</p></div>
+    <div class="island"><h3>Antigravity</h3><p>Its own folder. Nothing else reads it.</p></div>
+    <div class="island ours"><h3>Sapwood</h3><p>One vault you can open in Obsidian. Every agent you connect reads and writes it, and so do you.</p></div>
+  </div>
+</section>
+
+<section class="story" id="story">
+  <div class="story-stage">
+    <div class="stage-inner">
+      <svg class="rings" id="story-rings" viewBox="0 0 440 440" role="img" aria-label="The same diagram, following the story"></svg>
+      <p class="event" id="event" aria-live="polite">Each dot is a note.</p>
+      <div class="legend">
+        <span><i style="--c:var(--t-pinned)"></i>Pinned</span>
+        <span><i style="--c:var(--t-hot)"></i>Hot</span>
+        <span><i style="--c:var(--t-warm)"></i>Warm</span>
+        <span><i style="--c:var(--t-cold)"></i>Cold</span>
+        <span><i style="--c:var(--t-archive)"></i>Archive</span>
+        <span><i style="--c:var(--t-quarantine)"></i>Held for you</span>
+      </div>
+      <div class="index-card">
+        <p class="index-title">What an agent loads at the start of a session</p>
+        <pre id="index" aria-live="polite"></pre>
+      </div>
+    </div>
+  </div>
+  <ol class="story-steps">
+    <li data-step="start"><h2>Every memory is a note.</h2>
+      <p>Plain Markdown with a few properties: kind, topics, tier. Read, edit and link them in Obsidian like any other
+        note. Your existing Claude Code memory imports as it is.</p></li>
+    <li data-step="use"><h2>Use pulls a note close.</h2>
+      <p>When any agent opens a note, it moves out to the living wood: into the small index every session starts with.
+        About 600 tokens, never the whole memory.</p></li>
+    <li data-step="week"><h2>Time lets it settle.</h2>
+      <p>Every use fades by half each week. A script re-tiers notes on the schedule you pick. It makes no model calls,
+        so tidying costs no tokens. Settled notes are still one search away.</p></li>
+    <li data-step="quarantine"><h2>Untrusted notes wait for you.</h2>
+      <p>A note written after an agent read a web page or an MCP tool is held out of every session until you approve
+        it, so a poisoned page can't plant instructions in your agents' memory.</p></li>
+    <li data-step="pin"><h2>You decide what is always loaded.</h2>
+      <p>Pin a note and every agent sees it in full, every session. Only you can pin, from your own terminal; an agent
+        that tries is undone.</p></li>
+  </ol>
+</section>
+
+<section class="band" id="how">
+  <h2>What runs where</h2>
+  <dl class="rows">
+    <div><dt>Hooks, not hope</dt>
+      <dd>Agents rarely open memory on their own. Setup adds small hooks to each tool, so the index loads at session
+        start and every read is counted. Each change is shown to you before it is made, and one command removes it.</dd></div>
+    <div><dt>Search for the rest</dt>
+      <dd>Full-text search with SQLite, plus optional embeddings that run on your CPU, for questions worded differently
+        from the note.</dd></div>
+    <div><dt>Consolidation, if you want it</dt>
+      <dd>Once a night, one model call on your Codex or Claude plan proposes merges and flags contradictions. Nothing
+        changes until you tick it.</dd></div>
+    <div><dt>Nothing leaves your machine</dt>
+      <dd>Notes, the index and the usage log stay in your vault and in ~/.sapwood. Only consolidation, if you turn it
+        on, sends candidate notes to the model you chose.</dd></div>
+  </dl>
+  <figure class="shot">
+    <img src="assets/graph.png" alt="Graph of a demo vault: topic hubs, each linked to its notes; notes coloured by tier" width="1200" height="720" loading="lazy">
+    <figcaption>The links in a demo vault of 51 invented notes, drawn with the colours setup gives Obsidian's graph view.
+      The colours follow the tiers, so they change as your agents work.</figcaption>
+  </figure>
+</section>
+
+<section class="band" id="numbers">
+  <h2>Measured, not promised</h2>
+  <p class="wide">From the author's own machine on 28 November 2026, unless a line says synthetic. Scripts and full
+    results are <a href="https://github.com/SanyamWadhwa07/sapwood/blob/main/evals/README.md">in the repository</a>.</p>
+  <div class="chart" role="img" aria-label="Share of 41 questions with the right note in the top five results">
+    <h3>Finding the right note</h3>
+    <p class="note">41 questions over 222 real notes; half are paraphrased. Right note in the top five results.</p>
+    <div class="bar ours" style="--v:95"><span>Sapwood, search plus embeddings</span><b>95%</b></div>
+    <div class="bar" style="--v:85"><span>Sapwood, search only</span><b>85%</b></div>
+    <div class="bar" style="--v:80"><span>grep</span><b>80%</b></div>
+    <div class="bar" style="--v:78"><span>BM25 over note text</span><b>78%</b></div>
+    <div class="bar" style="--v:7"><span>Native Claude Code memory, home folder</span><b>7%</b></div>
+  </div>
+  <div class="facts">
+    <div><h3>What a session costs</h3>
+      <p>About 600 tokens for the index, against a median of about 60 for native memory, which sees only 2 notes of the
+        current project. Sapwood can search all 234. Finding and opening a note costs about 640 tokens; putting every
+        note in context would cost about 93,000.</p></div>
+    <div><h3>Keeping the right notes loaded</h3>
+      <p>Synthetic trace, interest shifting every two weeks, 16-note index: Sapwood kept 53% of repeat uses at hand,
+        most-recently-used 50%, most-used 38%. On real history the first two tie at 61%.</p></div>
+    <div><h3>Poisoned notes</h3>
+      <p>Written after a web or MCP read: 20 of 20 held back. Steering text: 10 of 10 caught in known phrasings, 0 of 10
+        when reworded. Honest notes held back: 0 of 100.</p></div>
+    <div><h3>Consolidation</h3>
+      <p>One Codex call on a synthetic vault: 5 of 5 planted duplicates and 3 of 3 contradictions found, no wrong
+        proposals, about 16,800 tokens.</p></div>
+  </div>
+</section>
+
+<section class="band" id="packs">
+  <h2>A vault that looks right on day one</h2>
+  <p class="wide">If setup creates a new vault, it installs a theme and plugins from their own GitHub releases. Pick a
+    pack, or name your own.</p>
+  <ul class="packs">
+    <li style="--a:#8B6CEF"><div class="swatch" aria-hidden="true"><i style="background:#202020"></i><i style="background:#363636"></i><i style="background:#DADADA"></i><i style="background:#8B6CEF"></i></div>
+      <h3>coder</h3><p>Minimal, with Git, Omnisearch, Code Styler, Advanced Tables, Dataview, Hover Editor, Quick
+        Switcher++, Templater and the two settings plugins.</p></li>
+    <li style="--a:#A7C080"><div class="swatch" aria-hidden="true"><i style="background:#2D353B"></i><i style="background:#A7C080"></i><i style="background:#DBBC7F"></i><i style="background:#E67E80"></i></div>
+      <h3>forest</h3><p>Everforest Enchanted, with Git, Omnisearch, Code Styler, Hover Editor, Extended Graph and Recent
+        Files.</p></li>
+    <li style="--a:#AF3029"><div class="swatch" aria-hidden="true"><i style="background:#FFFCF0"></i><i style="background:#100F0F"></i><i style="background:#AF3029"></i><i style="background:#66800B"></i></div>
+      <h3>paper</h3><p>Flexoki, with Git, Omnisearch, Advanced Tables, Linter and Templater.</p></li>
+    <li style="--a:#DADADA"><div class="swatch" aria-hidden="true"><i style="background:#202020"></i><i style="background:#DADADA"></i></div>
+      <h3>bare</h3><p>Minimal and Git, nothing else.</p></li>
+  </ul>
+</section>
+
+<section class="band" id="install">
+  <h2>Install</h2>
+  <ol class="steps">
+    <li><h3>Add the skill</h3>
+      <div class="cmd" data-copy="npx skills add SanyamWadhwa07/sapwood"><code><span class="prompt" aria-hidden="true">$</span> npx skills add SanyamWadhwa07/sapwood</code><button type="button" class="copy">Copy</button></div>
+      <p>Or, in Claude Code, <code>/plugin marketplace add SanyamWadhwa07/sapwood</code> and then
+        <code>/plugin install sapwood@sapwood</code>. Or <a href="https://github.com/SanyamWadhwa07/sapwood/releases/latest/download/sapwood-skill.zip">download the skill</a>
+        and put the <code>sapwood</code> folder in your agent's skills folder.</p></li>
+    <li><h3>Ask your agent to set it up</h3>
+      <p>Say "set up sapwood". It asks four things: where the vault goes, how often to tidy it (every session, hourly,
+        daily, or an interval like 8h), which pack, and which tools to connect.</p></li>
+    <li><h3>Check the changes, then say yes</h3>
+      <p>Setup prints every file it would change, and changes nothing until you agree. Each file is backed up first,
+        and <code>sapwood.py uninstall</code> removes exactly what it added.</p></li>
+    <li><h3>Bring your existing memory</h3>
+      <p>Optional: ask your agent to import your Claude Code memory. <code>sapwood.py import</code> shows how many notes
+        it would copy into the vault, and <code>--yes</code> copies them. Your originals stay where they are.</p></li>
+  </ol>
+  <p class="req">Needs Python 3.8 or newer and nothing else. Obsidian is for reading and browsing; Sapwood runs without
+    it. Connects to Claude Code, Codex and Antigravity; other tools get a short block for their AGENTS.md.</p>
+</section>
+</main>
+
+<footer class="foot">
+  <p>MIT licensed. Made by <a href="https://github.com/SanyamWadhwa07">Sanyam Wadhwa</a>, who also made
+    <a href="https://onramp-skill.vercel.app">Onramp</a>.</p>
+  <p class="foot-links"><a href="https://github.com/SanyamWadhwa07/sapwood">Source</a><a href="https://github.com/SanyamWadhwa07/sapwood/issues">Report a problem</a></p>
+</footer>
+<script src="https://unpkg.com/lenis@1.1.20/dist/lenis.min.js" defer></script>
+<script src="rings.js" defer></script>
+</body>
+</html>
