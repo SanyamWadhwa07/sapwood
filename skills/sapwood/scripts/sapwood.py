@@ -939,6 +939,11 @@ def cmd_uninstall(args):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):  # a Windows pipe is cp1252: show "?" for an arrow, never crash on it
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     p = argparse.ArgumentParser(prog="sapwood.py", description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(dest="command", required=True)
 

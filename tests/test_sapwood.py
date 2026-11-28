@@ -511,6 +511,15 @@ class EdgeCaseTest(Env):
             c.write_text(path, "ok\n")
         self.assertEqual((c.read_text(path), len(calls)), ("ok\n", 3))
 
+    def test_output_to_a_cp1252_pipe_never_crashes(self):
+        a = self.note("a", "Alpha")
+        self.use(a, times=3)
+        out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        with mock.patch("sys.stdout", out):
+            sapwood.main(["maintain", "--force"])  # its log lines contain an arrow cp1252 lacks
+        out.flush()
+        self.assertIn(b"sapwood:", out.buffer.getvalue())
+
     def test_session_start_never_loads_the_embedding_model(self):
         import hook
         self.note("a", "Alpha")
