@@ -185,12 +185,17 @@ def _maintain(cfg, state, now):
     scores, counts, last = tiering.score_notes(c.read_uses(), now, cfg["half_life_days"])
     hashes = state.setdefault("hashes", {})
     pruned = state.get("pruned_uses", {})
+    approved = set(state.get("approved", []))
     pending_updates = {n["stem"]: {} for n in notes}
 
     for n in notes:
         upd = pending_updates[n["stem"]]
         if n["trust"] is None:
             n["trust"] = upd["trust"] = "agent"
+        elif n["trust"] == "user" and n["stem"] not in approved:
+            n["trust"] = upd["trust"] = "agent"
+            entries.append("%s trust reset: trust comes only from `sapwood.py approve` or `pin` in a terminal"
+                           % note_link(cfg, L, n["stem"]))
         h = c.content_hash(n["description"] + "\n" + n["body"])
         if hashes.get(n["stem"]) != h:
             reasons = c.scan_text(n["description"] + "\n" + n["body"])
@@ -236,6 +241,8 @@ def _maintain(cfg, state, now):
     except ImportError:
         pass
     prune_log(state, now, keep_days=max(cfg["archive_after_days"], 8 * cfg["half_life_days"]))
+    import hook
+    hook.prune_sessions()
     append_log(L, entries, now)
     state["last_maintain"] = c.iso(now)
     c.save_state(state)
@@ -359,32 +366,40 @@ def cmd_find(args):
     c.log_use([r["stem"] for r in results], "find", harness=harness())
 
 
-def _set_and_log(cfg, name, fields, entry):
+def _set_and_log(cfg, name, fields, entry, approve=False):
     L = c.layout(cfg)
     n = resolve(c.load_notes(L["notes"]), name)
     if n is None:
         raise SystemExit("sapwood: no note named %s" % name)
+    if approve:
+        state = c.load_state()
+        state["approved"] = sorted(set(state.get("approved", [])) | {n["stem"]})
+        c.save_state(state)
     c.write_text(n["path"], c.set_fields(n["text"], fields))
     append_log(L, ["%s %s" % (note_link(cfg, L, n["stem"]), entry)], c.now_utc())
     return n["stem"]
 
 
+def approve_notes(cfg, names, pin=False):
+    fields = {"trust": "user", "flags": None}
+    if pin:
+        fields["tier"] = "pinned"
+    stems = [_set_and_log(cfg, name, fields, "pinned by you" if pin else "approved by you", approve=True)
+             for name in names]
+    maintain(cfg, force=True)
+    return stems
+
+
 def cmd_approve(args):
     require_human("approve")
-    cfg = c.load_config()
-    for name in args.names:
-        stem = _set_and_log(cfg, name, {"trust": "user", "flags": None}, "approved by you")
+    for stem in approve_notes(c.load_config(), args.names):
         print("sapwood: approved %s" % stem)
-    maintain(cfg, force=True)
 
 
 def cmd_pin(args):
     require_human("pin")
-    cfg = c.load_config()
-    for name in args.names:
-        stem = _set_and_log(cfg, name, {"tier": "pinned", "trust": "user", "flags": None}, "pinned by you")
+    for stem in approve_notes(c.load_config(), args.names, pin=True):
         print("sapwood: pinned %s" % stem)
-    maintain(cfg, force=True)
 
 
 def cmd_unpin(args):
@@ -498,6 +513,11 @@ def cmd_setup(args):
         install.run(merged, args.harness, apply=args.yes)
 
 
+def cmd_uninstall(args):
+    import install
+    install.run(c.load_config(), args.harness, apply=args.yes, remove=True)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="sapwood.py", description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(dest="command", required=True)
@@ -545,6 +565,16 @@ def main(argv=None):
         s = sub.add_parser(name, help=helptext)
         s.add_argument("names", nargs="+")
         s.set_defaults(func=fn)
+
+    s = sub.add_parser("hook", help="called by agent tools; not for direct use")
+    s.add_argument("event", choices=["session-start", "post-tool"])
+    s.add_argument("--harness", required=True)
+    s.set_defaults(func=lambda a: __import__("hook").run(a.event, a.harness))
+
+    s = sub.add_parser("uninstall", help="remove Sapwood's hooks from agent tools (notes are kept)")
+    s.add_argument("--harness", action="append", required=True, choices=["claude-code", "codex", "antigravity"])
+    s.add_argument("--yes", action="store_true", help="apply after showing the changes")
+    s.set_defaults(func=cmd_uninstall)
 
     s = sub.add_parser("review", help="list notes waiting for review")
     s.set_defaults(func=cmd_review)

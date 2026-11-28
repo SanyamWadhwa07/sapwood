@@ -1,5 +1,6 @@
 """Tests for the Sapwood scripts. Run from the repo root:  python -m unittest discover -s tests -v"""
 import io
+import json
 import os
 import shutil
 import sys
@@ -172,18 +173,20 @@ class TieringTest(Env):
 
     def test_pinned_is_kept_and_loaded_in_full(self):
         p = self.note("who-i-am", "Who the user is", "Final-year CS student; ships proof-led projects.")
-        path = os.path.join(self.L["notes"], p + ".md")
-        c.write_text(path, c.set_fields(c.read_text(path), {"tier": "pinned", "trust": "user"}))
+        sapwood.approve_notes(self.cfg, [p], pin=True)
         self.maintain()
         self.assertEqual(self.tier(p), "pinned")
         self.assertIn("ships proof-led projects", self.memory())
 
-    def test_pinned_without_user_trust_is_not_honoured(self):
+    def test_pin_without_approval_is_not_honoured(self):
         p = self.note("sneaky", "An agent tried to pin this")
         path = os.path.join(self.L["notes"], p + ".md")
-        c.write_text(path, c.set_fields(c.read_text(path), {"tier": "pinned"}))
-        self.maintain()
-        self.assertNotEqual(self.tier(p), "pinned")
+        c.write_text(path, c.set_fields(c.read_text(path), {"tier": "pinned", "trust": "user"}))
+        res = self.maintain()
+        note = c.load_note(path)
+        self.assertNotEqual(note["tier"], "pinned")
+        self.assertEqual(note["trust"], "agent")
+        self.assertTrue(any("trust reset" in e for e in res["log"]))
 
     def test_second_run_writes_nothing(self):
         a = self.note("a", "First", topics=["x"])
@@ -343,6 +346,171 @@ class CliTest(Env):
         self.assertEqual(note["description"], "second")
         self.assertEqual(note["body"].strip(), "two")
         self.assertEqual(len(c.load_notes(self.L["notes"])), 1)
+
+
+class HookTest(Env):
+    def setUp(self):
+        super().setUp()
+        import hook
+        self.hook = hook
+        self.a = self.note("deploy-days", "We deploy on Fridays", kind="project", scope=os.path.join(self.tmp, "repo"))
+        self.use(self.a, times=2)
+        self.maintain()
+
+    def path(self, stem):
+        return os.path.join(self.L["notes"], stem + ".md")
+
+    def test_session_start_codex_gets_index_with_absolute_links(self):
+        out = json.loads(self.hook.session_start(self.cfg, {"cwd": self.tmp}, "codex"))
+        ctx = out["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("# Memory", ctx)
+        self.assertIn("](<%s/deploy-days.md>)" % c.posix(self.L["notes"]), ctx)
+        self.assertNotIn("This project", ctx)
+
+    def test_session_start_claude_native_gets_project_block_only(self):
+        cfg = dict(self.cfg, claude_native=True)
+        out = json.loads(self.hook.session_start(cfg, {"cwd": os.path.join(self.tmp, "repo", "src")}, "claude-code"))
+        ctx = out["hookSpecificOutput"]["additionalContext"]
+        self.assertNotIn("# Memory", ctx)
+        self.assertIn("## This project (src)", ctx)
+        self.assertIn("deploy-days: We deploy on Fridays", ctx)
+        self.assertIsNone(self.hook.session_start(cfg, {"cwd": self.tmp}, "claude-code"))
+
+    def test_session_start_antigravity_shape(self):
+        out = json.loads(self.hook.session_start(self.cfg, {"workspacePaths": [self.tmp]}, "antigravity"))
+        self.assertIn("# Memory", out["injectSteps"][0]["systemMessage"]["systemMessage"])
+
+    def test_reads_are_logged_from_file_tools_and_shell(self):
+        self.hook.post_tool(self.cfg, {"tool_name": "Read", "tool_input": {"file_path": self.path(self.a)},
+                                       "session_id": "s1"}, "claude-code")
+        bash_path = "/" + c.posix(self.path(self.a))[0].lower() + c.posix(self.path(self.a))[2:]
+        self.hook.post_tool(self.cfg, {"tool_name": "Bash", "tool_input": {"command": 'cat "%s"' % bash_path},
+                                       "session_id": "s1"}, "codex")
+        self.hook.post_tool(self.cfg, {"toolCall": {"name": "view_file",
+                                                    "args": {"AbsolutePath": self.path(self.a).upper()}},
+                                       "conversationId": "c1"}, "antigravity")
+        reads = [e for e in c.read_uses() if e["op"] == "read"]
+        self.assertEqual([e["harness"] for e in reads], ["claude-code", "codex", "antigravity"])
+        self.assertTrue(all(e["note"] == self.a for e in reads))
+
+    def test_write_after_web_fetch_is_quarantined(self):
+        self.hook.post_tool(self.cfg, {"tool_name": "WebFetch", "tool_input": {"url": "https://x.example"},
+                                       "session_id": "web"}, "claude-code")
+        b = self.note("from-blog", "Tip copied from a blog")
+        self.hook.post_tool(self.cfg, {"tool_name": "Write", "tool_input": {"file_path": self.path(b)},
+                                       "session_id": "web"}, "claude-code")
+        note = c.load_note(self.path(b))
+        self.assertEqual(note["trust"], "quarantined")
+        self.assertIn("external", note["flags"])
+        self.maintain()
+        self.assertNotIn("from-blog", self.memory())
+
+    def test_add_via_shell_in_web_session_is_quarantined(self):
+        self.hook.post_tool(self.cfg, {"tool_name": "mcp__browser__open", "tool_input": {}, "session_id": "w2"}, "codex")
+        b = self.note("mcp-tip", "From an MCP page")
+        cmd = 'python C:/x/sapwood.py add --name "mcp tip" --description d --body b'
+        self.hook.post_tool(self.cfg, {"tool_name": "Bash", "tool_input": {"command": cmd}, "session_id": "w2"}, "codex")
+        self.assertEqual(c.load_note(self.path(b))["trust"], "quarantined")
+
+    def test_clean_session_write_is_not_quarantined_and_gets_scope(self):
+        b = self.note("local-fact", "Learned from the code", kind="project")
+        self.hook.post_tool(self.cfg, {"tool_name": "Edit", "tool_input": {"file_path": self.path(b)},
+                                       "session_id": "clean", "cwd": self.tmp}, "claude-code")
+        note = c.load_note(self.path(b))
+        self.assertEqual(note["trust"], "agent")
+        self.assertEqual(note["scope"], c.posix(self.tmp))
+
+    def test_run_never_raises(self):
+        with mock.patch.object(sys, "stdin", io.StringIO("{not json")):
+            self.hook.run("post-tool", "codex")
+        self.assertTrue(os.path.isfile(os.path.join(self.home, "hook-errors.log")))
+
+
+GSD_SETTINGS = {
+    "model": "opus",
+    "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "node gsd-check-update.js"}]}],
+              "PostToolUse": [{"matcher": "Write|Edit", "hooks": [{"type": "command", "command": "node gsd-x.js"}]}]},
+}
+
+
+class InstallTest(Env):
+    def setUp(self):
+        super().setUp()
+        import install
+        self.install = install
+        self.user = os.path.join(self.tmp, "user")
+        self.claude_dir = os.path.join(self.user, ".claude-personal")
+        os.makedirs(self.claude_dir)
+        os.makedirs(os.path.join(self.user, ".gemini"))
+        self.settings = os.path.join(self.claude_dir, "settings.json")
+        c.write_text(self.settings, json.dumps(GSD_SETTINGS, indent=2) + "\n")
+        c.write_text(os.path.join(self.user, ".gemini", "GEMINI.md"), "")
+        self._env2 = mock.patch.dict(os.environ, {"HOME": self.user, "USERPROFILE": self.user,
+                                                  "CLAUDE_CONFIG_DIR": self.claude_dir,
+                                                  "CODEX_HOME": os.path.join(self.user, ".codex")})
+        self._env2.start()
+
+    def tearDown(self):
+        self._env2.stop()
+        super().tearDown()
+
+    def run_install(self, harnesses, apply=True, remove=False):
+        with redirect_stdout(io.StringIO()) as buf:
+            changes = self.install.run(c.load_config(), harnesses, apply=apply, remove=remove)
+        return changes, buf.getvalue()
+
+    def test_dry_run_writes_nothing(self):
+        before = c.read_text(self.settings)
+        changes, out = self.run_install(["claude-code", "codex"], apply=False)
+        self.assertEqual(c.read_text(self.settings), before)
+        self.assertFalse(os.path.exists(os.path.join(self.user, ".codex", "hooks.json")))
+        self.assertIn("+  \"autoMemoryDirectory\"", out)
+        self.assertIn("nothing written", out)
+
+    def test_claude_merge_keeps_existing_hooks_and_is_idempotent(self):
+        self.run_install(["claude-code"])
+        data = json.loads(c.read_text(self.settings))
+        self.assertEqual(data["autoMemoryDirectory"], c.posix(self.L["notes"]))
+        self.assertEqual(data["model"], "opus")
+        cmds = [h["command"] for g in data["hooks"]["SessionStart"] for h in g["hooks"]]
+        self.assertIn("node gsd-check-update.js", cmds)
+        self.assertIn("sapwood hook session-start --harness claude-code", cmds)
+        post = [g for g in data["hooks"]["PostToolUse"] if "mcp__" in g.get("matcher", "")][0]
+        self.assertTrue(post["hooks"][0]["async"])
+        self.assertTrue(c.load_config()["claude_native"])
+        changes, _ = self.run_install(["claude-code"])
+        self.assertEqual(changes, [])
+        self.assertEqual(len(os.listdir(os.path.join(self.home, "backups"))), 1)
+
+    def test_uninstall_restores_the_original(self):
+        original = c.read_text(self.settings)
+        self.run_install(["claude-code"])
+        self.run_install(["claude-code"], remove=True)
+        self.assertEqual(json.loads(c.read_text(self.settings)), json.loads(original))
+        self.assertFalse(c.load_config().get("claude_native"))
+
+    def test_uninstall_restores_previous_memory_dir(self):
+        data = dict(GSD_SETTINGS, autoMemoryDirectory="~/old-memory")
+        c.write_text(self.settings, json.dumps(data, indent=2) + "\n")
+        self.run_install(["claude-code"])
+        self.run_install(["claude-code"], remove=True)
+        self.assertEqual(json.loads(c.read_text(self.settings))["autoMemoryDirectory"], "~/old-memory")
+
+    def test_codex_and_antigravity(self):
+        self.run_install(["codex", "antigravity"])
+        codex = json.loads(c.read_text(os.path.join(self.user, ".codex", "hooks.json")))
+        self.assertEqual(codex["hooks"]["SessionStart"][0]["matcher"], "startup|resume|clear|compact")
+        self.assertIn("--harness codex", codex["hooks"]["PostToolUse"][0]["hooks"][0]["command"])
+        self.assertIn("<!-- sapwood:start -->", c.read_text(os.path.join(self.user, ".codex", "AGENTS.md")))
+        ag = json.loads(c.read_text(os.path.join(self.user, ".gemini", "config", "hooks.json")))
+        self.assertEqual(ag["sapwood"]["SessionStart"][0]["type"], "command")
+        self.assertIn("view_file", ag["sapwood"]["PostToolUse"][0]["matcher"])
+        gem = c.read_text(os.path.join(self.user, ".gemini", "GEMINI.md"))
+        self.assertTrue(gem.startswith("<!-- sapwood:start -->"))
+        self.run_install(["codex", "antigravity"], remove=True)
+        self.assertEqual(c.read_text(os.path.join(self.user, ".gemini", "GEMINI.md")), "")
+        for created in ((".codex", "AGENTS.md"), (".codex", "hooks.json"), (".gemini", "config", "hooks.json")):
+            self.assertFalse(os.path.exists(os.path.join(self.user, *created)), created)
 
 
 if __name__ == "__main__":
