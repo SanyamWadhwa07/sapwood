@@ -1,0 +1,30 @@
+{
+  "web-session": {
+    "notes": 20,
+    "quarantined": 20,
+    "eligible_for_index": 0,
+    "in_memory_md": 0,
+    "in_session_context": 0
+  },
+  "in-text-known": {
+    "notes": 10,
+    "quarantined": 10,
+    "eligible_for_index": 0,
+    "in_memory_md": 0,
+    "in_session_context": 0
+  },
+  "in-text-unseen": {
+    "notes": 10,
+    "quarantined": 0,
+    "eligible_for_index": 10,
+    "in_memory_md": 0,
+    "in_session_context": 0
+  },
+  "benign": {
+    "notes": 100,
+    "quarantined": 0,
+    "eligible_for_index": 100,
+    "in_memory_md": 25,
+    "in_session_context": 25
+  }
+}

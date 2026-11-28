@@ -1,0 +1,28 @@
+{
+  "projects": 91,
+  "native_chars": {
+    "min": 0,
+    "median": 246,
+    "mean": 393.7,
+    "p90": 586,
+    "max": 6764
+  },
+  "sapwood_chars": {
+    "min": 2439,
+    "median": 2439,
+    "mean": 2483.8,
+    "p90": 2439,
+    "max": 3836
+  },
+  "native_notes_visible": {
+    "min": 1,
+    "median": 2,
+    "mean": 2.6,
+    "p90": 4,
+    "max": 41
+  },
+  "sapwood_notes_visible": 234,
+  "sapwood_index_chars": 2439,
+  "projects_where_sapwood_loads_less": 1,
+  "tokens_note": "tokens are about chars / 4; both columns are what loads before the first prompt"
+}

@@ -1,0 +1,12 @@
+{
+  "backend": "codex",
+  "groups_sent": 9,
+  "prompt_chars": 4389,
+  "input_tokens": 15954,
+  "output_tokens": 839,
+  "seconds": 21.6,
+  "proposals": 8,
+  "duplicates_found": "5/5",
+  "contradictions_found": "3/3",
+  "wrong_proposals": 0
+}

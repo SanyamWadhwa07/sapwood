@@ -1,0 +1,190 @@
+{
+  "real": {
+    "uses": 146,
+    "notes": 66,
+    "days": 141.0,
+    "K=5": {
+      "decayed-lfu": {
+        "hit_rate": 0.225,
+        "repeat_uses": 80,
+        "mean_index_size": 4.7
+      },
+      "lru": {
+        "hit_rate": 0.175,
+        "repeat_uses": 80,
+        "mean_index_size": 4.7
+      },
+      "lfu": {
+        "hit_rate": 0.4,
+        "repeat_uses": 80,
+        "mean_index_size": 4.7
+      },
+      "random": {
+        "hit_rate": 0.35,
+        "repeat_uses": 80,
+        "mean_index_size": 4.7
+      }
+    },
+    "K=10": {
+      "decayed-lfu": {
+        "hit_rate": 0.512,
+        "repeat_uses": 80,
+        "mean_index_size": 9.0
+      },
+      "lru": {
+        "hit_rate": 0.438,
+        "repeat_uses": 80,
+        "mean_index_size": 9.0
+      },
+      "lfu": {
+        "hit_rate": 0.487,
+        "repeat_uses": 80,
+        "mean_index_size": 9.0
+      },
+      "random": {
+        "hit_rate": 0.425,
+        "repeat_uses": 80,
+        "mean_index_size": 9.0
+      }
+    },
+    "K=16": {
+      "decayed-lfu": {
+        "hit_rate": 0.613,
+        "repeat_uses": 80,
+        "mean_index_size": 13.7
+      },
+      "lru": {
+        "hit_rate": 0.613,
+        "repeat_uses": 80,
+        "mean_index_size": 13.7
+      },
+      "lfu": {
+        "hit_rate": 0.537,
+        "repeat_uses": 80,
+        "mean_index_size": 13.7
+      },
+      "random": {
+        "hit_rate": 0.463,
+        "repeat_uses": 80,
+        "mean_index_size": 13.7
+      }
+    },
+    "age rules (no budget)": {
+      "age-7d": {
+        "hit_rate": 0.388,
+        "repeat_uses": 80,
+        "mean_index_size": 14.9
+      },
+      "age-24h": {
+        "hit_rate": 0.2,
+        "repeat_uses": 80,
+        "mean_index_size": 3.7
+      }
+    }
+  },
+  "synthetic": {
+    "uses": 3150,
+    "notes": 294,
+    "days": 89.9,
+    "K=5": {
+      "decayed-lfu": {
+        "hit_rate": 0.351,
+        "repeat_uses": 2856,
+        "mean_index_size": 5.0
+      },
+      "lru": {
+        "hit_rate": 0.257,
+        "repeat_uses": 2856,
+        "mean_index_size": 5.0
+      },
+      "lfu": {
+        "hit_rate": 0.187,
+        "repeat_uses": 2856,
+        "mean_index_size": 5.0
+      },
+      "random": {
+        "hit_rate": 0.027,
+        "repeat_uses": 2856,
+        "mean_index_size": 5.0
+      }
+    },
+    "K=10": {
+      "decayed-lfu": {
+        "hit_rate": 0.465,
+        "repeat_uses": 2856,
+        "mean_index_size": 10.0
+      },
+      "lru": {
+        "hit_rate": 0.407,
+        "repeat_uses": 2856,
+        "mean_index_size": 10.0
+      },
+      "lfu": {
+        "hit_rate": 0.301,
+        "repeat_uses": 2856,
+        "mean_index_size": 10.0
+      },
+      "random": {
+        "hit_rate": 0.05,
+        "repeat_uses": 2856,
+        "mean_index_size": 10.0
+      }
+    },
+    "K=16": {
+      "decayed-lfu": {
+        "hit_rate": 0.533,
+        "repeat_uses": 2856,
+        "mean_index_size": 15.9
+      },
+      "lru": {
+        "hit_rate": 0.502,
+        "repeat_uses": 2856,
+        "mean_index_size": 15.9
+      },
+      "lfu": {
+        "hit_rate": 0.38,
+        "repeat_uses": 2856,
+        "mean_index_size": 15.9
+      },
+      "random": {
+        "hit_rate": 0.088,
+        "repeat_uses": 2856,
+        "mean_index_size": 15.9
+      }
+    },
+    "K=30": {
+      "decayed-lfu": {
+        "hit_rate": 0.622,
+        "repeat_uses": 2856,
+        "mean_index_size": 29.7
+      },
+      "lru": {
+        "hit_rate": 0.624,
+        "repeat_uses": 2856,
+        "mean_index_size": 29.7
+      },
+      "lfu": {
+        "hit_rate": 0.498,
+        "repeat_uses": 2856,
+        "mean_index_size": 29.7
+      },
+      "random": {
+        "hit_rate": 0.158,
+        "repeat_uses": 2856,
+        "mean_index_size": 29.7
+      }
+    },
+    "age rules (no budget)": {
+      "age-7d": {
+        "hit_rate": 0.802,
+        "repeat_uses": 2856,
+        "mean_index_size": 87.6
+      },
+      "age-24h": {
+        "hit_rate": 0.554,
+        "repeat_uses": 2856,
+        "mean_index_size": 21.3
+      }
+    }
+  }
+}
