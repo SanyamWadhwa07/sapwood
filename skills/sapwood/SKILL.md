@@ -4,7 +4,7 @@ description: Long-term memory shared by all of the user's coding agents, kept as
 license: MIT
 compatibility: Any agent that can run Python 3.8+ (standard library only). Hooks are installed for Claude Code, Codex and Antigravity; other tools get an AGENTS.md pointer.
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
   homepage: "https://github.com/SanyamWadhwa07/sapwood"
 allowed-tools: Read Grep Glob Bash(python ${CLAUDE_SKILL_DIR}/scripts/sapwood.py *) Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/sapwood.py *) Bash(py -3 ${CLAUDE_SKILL_DIR}/scripts/sapwood.py *)
 ---

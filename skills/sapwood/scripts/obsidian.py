@@ -11,14 +11,15 @@ import subprocess
 
 import _common as c
 
-# First matching group wins in Obsidian, so quarantine comes first.
+# First matching group wins in Obsidian, so quarantine comes first. Every colour keeps at least 3:1
+# contrast on both a dark and a light graph background, so tiers differ by hue, not by darkness.
 GROUPS = [
     ("[trust:quarantined]", 0xD9534F),
-    ("[tier:pinned]", 0xE8A33D),
-    ("[tier:hot]", 0x4CC38A),
-    ("[tier:warm]", 0x2F9E6A),
-    ("[tier:cold]", 0x1F5E43),
-    ("[tier:archive]", 0x6B7280),
+    ("[tier:pinned]", 0xBF8417),
+    ("[tier:hot]", 0x1A9F4C),
+    ("[tier:warm]", 0x3C8F7C),
+    ("[tier:cold]", 0x6F8C99),
+    ("[tier:archive]", 0x8A8A8A),
 ]
 HUB_COLOUR = 0x9C7A4A
 
@@ -121,16 +122,6 @@ def cli(cfg, *args, timeout=20):
     except (OSError, subprocess.TimeoutExpired):
         return None
     return out.stdout if out.returncode == 0 else None
-
-
-def unresolved_links(cfg):
-    """Broken [[links]] in Sapwood's notes and hubs, via the CLI. None when the CLI is unavailable."""
-    out = cli(cfg, "unresolved", "verbose")
-    if out is None:
-        return None
-    p = prefix(cfg)
-    mine = (p + "notes/", p + "topics/")
-    return [ln.strip() for ln in out.splitlines() if any(m in ln.replace("\\", "/") for m in mine)]
 
 
 def open_note(cfg, stem):

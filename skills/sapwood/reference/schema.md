@@ -6,8 +6,9 @@
 |---|---|
 | `<vault>/<folder>/notes/<name>.md` | One memory per file. The folder Claude Code's auto memory writes to after setup. |
 | `<vault>/<folder>/notes/MEMORY.md` | The index every agent reads at session start. Generated; at most 2,500 characters (about 600 tokens) and 190 lines; `index_chars` in config.json changes it. |
-| `<vault>/<folder>/topics/<topic>.md` | One hub per topic, linking its notes. Generated. |
-| `<vault>/<folder>/Sapwood Log.md` | Tier changes, quarantines and approvals, newest first. |
+| `<vault>/<folder>/topics/<topic>.md` | One hub per topic, linking its notes. A note without `topics` goes under the word its file name shares with the most other names (at least three notes). Generated. |
+| `<vault>/<folder>/Sapwood Log.md` | Tier changes, quarantines and approvals, newest first. Notes are named, not linked, so the log stays out of the graph. |
+| `<vault>/<folder>/Sapwood Activity.md` | The last 7 days: memory use by agent, most used notes, new notes, what waits for review. |
 | `<vault>/<folder>/Sapwood Inbox.md` | Consolidation proposals, as checkboxes. |
 | `<vault>/<folder>/Sapwood.base` | Obsidian Bases dashboard: Loaded now, All memory, Waiting for review. |
 | `~/.sapwood/config.json` | Vault, folder, cadence, the command agents call, what is installed where. |
@@ -19,8 +20,10 @@
 ## Note format
 
 Frontmatter is a superset of Claude Code's auto memory format, so native memory files work as they
-are. Sapwood writes only `tier`, `trust`, `uses`, `last_used` and `flags`; every other line of a
-note is left byte for byte.
+are. Sapwood writes only `tier`, `trust`, `uses`, `last_used` and `flags`, plus one kind of body
+edit: a `[[link]]` that uses another note's `name` or alias instead of its file name becomes
+`[[file|name]]`, because Obsidian resolves links by file name only. Every other line of a note is
+left byte for byte.
 
 ```yaml
 ---
@@ -73,6 +76,7 @@ Nothing is deleted. A cold note comes back to hot as soon as agents use it again
 
 `maintain` runs at session start when the cadence has elapsed (`session`, `hourly`, `daily`, or an interval such as `8h`), under a
 lock so agents running at once do not collide. It turns lines added to `MEMORY.md` by hand or by an
-agent into notes, rescans changed notes, rescores, rewrites changed tiers, regenerates `MEMORY.md`
-and the hubs, rebuilds the search index, and prunes access events older than 180 days (their counts
-are kept). It makes no model calls.
+agent into notes, rewrites links by name to file names, rescans changed notes, rescores, rewrites
+changed tiers, regenerates `MEMORY.md` and the hubs, counts links to notes that don't exist
+(`doctor` lists them), rebuilds the search index, and prunes access events older than 180 days
+(their counts are kept). It makes no model calls.

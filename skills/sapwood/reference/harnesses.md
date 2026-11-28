@@ -62,7 +62,8 @@ counted without hooks, so tiers move only on `get` and `add`.
 ## Obsidian
 
 `<vault>/.obsidian/graph.json`: seven colour groups, scoped to Sapwood's folder and placed before
-any groups you already have: quarantined (red), pinned (amber), hot, warm and cold (bright to deep
-green), archive (grey), topic hubs (brown). If Obsidian is open while setup writes this file, close
+any groups you already have: quarantined (red), pinned (amber), hot (green), warm (teal), cold
+(slate blue), archive (grey), topic hubs (brown). Each keeps at least 3:1 contrast on dark and light
+themes. If Obsidian is open while setup writes this file, close
 and reopen the graph, or re-run setup after closing Obsidian, because the app may write its own copy
 on exit.

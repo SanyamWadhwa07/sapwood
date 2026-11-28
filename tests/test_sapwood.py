@@ -240,6 +240,66 @@ class TieringTest(Env):
         self.assertIn("[[Sapwood/notes/a|a]] · hot", hub)
         self.assertTrue(os.path.isfile(os.path.join(self.L["topics"], "ci.md")))
 
+    def test_notes_without_topics_get_hubs_from_shared_name_words(self):
+        for name in ("runpod-budget-cap", "runpod-pod-count", "runpods-ssh-transfer", "eris-grader", "eris-metric",
+                     "unrelated-thing"):
+            self.note(name, "About " + name)
+        self.note("ci-cache", "CI cache keys", topics=["ci"])
+        self.maintain()
+        self.assertEqual(sorted(os.listdir(self.L["topics"])), ["ci.md", "runpod.md"])  # eris has two notes only
+        hub = c.read_text(os.path.join(self.L["topics"], "runpod.md"))
+        self.assertIn("[[Sapwood/notes/runpods-ssh-transfer|runpods-ssh-transfer]]", hub)
+        self.assertIn("placed here by a word their names share", hub)
+        self.assertNotIn("placed here", c.read_text(os.path.join(self.L["topics"], "ci.md")))
+        self.assertNotIn("topics:", c.read_text(os.path.join(self.L["notes"], "runpod-budget-cap.md")))
+
+    def test_inferred_topic_joins_a_hub_of_the_same_name(self):
+        self.note("git-hooks", "Hooks", topics=["Git"])
+        for name in ("git-lfs", "git-rebase", "git-signing", "alpha", "beta", "gamma", "delta"):
+            self.note(name, "About " + name)
+        self.maintain()
+        self.assertEqual(os.listdir(self.L["topics"]), ["Git.md"])
+        self.assertEqual(c.read_text(os.path.join(self.L["topics"], "Git.md")).count("[[Sapwood/notes/git-"), 4)
+
+
+class GraphLinkTest(Env):
+    def test_log_names_notes_without_linking_them(self):
+        c.write_text(self.L["log"], "# Sapwood log\n\n- 2026-11-01 10:00 · [[Sapwood/notes/gone|gone]] warm → cold\n")
+        sapwood.append_log(self.L, [], self.now)
+        self.assertIn("- 2026-11-01 10:00 · `gone` warm → cold", c.read_text(self.L["log"]))
+        self.note("a", "Alpha")
+        self.maintain()
+        log = c.read_text(self.L["log"])
+        self.assertIn("`a` warm → cold", log)
+        self.assertNotIn("[[", log)
+
+    def test_links_by_name_are_rewritten_to_file_names(self):
+        notes = self.L["notes"]
+        c.write_text(os.path.join(notes, "feedback_ui.md"), "---\nname: feedback-ui\ndescription: UI taste\n---\n\nBright.\n")
+        c.write_text(os.path.join(notes, "old_api.md"),
+                     "---\nname: old-api\naliases: [project-api]\ndescription: API\n---\n\nREST.\n")
+        for stem in ("dup_one", "dup_two"):
+            c.write_text(os.path.join(notes, stem + ".md"), "---\nname: dup\ndescription: Dup\n---\n\nx\n")
+        body = ("See [[feedback-ui]], [[Project-API#Auth|the API]] and ![[feedback-ui]].\n"
+                "Keep [[old_api]], [[dup]] and [[nowhere]]. `[[feedback-ui]]` stays.\n```\n[[feedback-ui]]\n```\n")
+        c.write_text(os.path.join(notes, "plan.md"), "---\nname: plan\ndescription: Plan\n---\n\n" + body)
+        res = self.maintain()
+        text = c.read_text(os.path.join(notes, "plan.md"))
+        self.assertIn("See [[feedback_ui|feedback-ui]], [[old_api#Auth|the API]] and ![[feedback_ui|feedback-ui]].", text)
+        self.assertIn("Keep [[old_api]], [[dup]] and [[nowhere]]. `[[feedback-ui]]` stays.\n```\n[[feedback-ui]]\n```", text)
+        self.assertTrue(any(e.startswith("`plan`: links by name rewritten") for e in res["log"]))
+        self.assertEqual(self.maintain()["changed"], 0)
+
+    def test_links_to_missing_notes_are_counted(self):
+        import links
+        os.makedirs(os.path.join(self.vault, "Elsewhere"))
+        c.write_text(os.path.join(self.vault, "Elsewhere", "Reading list.md"), "x")
+        a = self.note("a", "Alpha", body="See [[Reading list]], [[nope]], [[Sapwood/notes/gone|gone]] and `[[code]]`.")
+        res = self.maintain()
+        self.assertIn("2 links in memory notes point at notes that don't exist; `sapwood.py doctor` lists them", res["log"])
+        self.assertEqual(links.missing(c.load_notes(self.L["notes"]), self.vault), [(a, "nope"), (a, "Sapwood/notes/gone")])
+        self.assertFalse(any("don't exist" in e for e in self.maintain()["log"]))
+
 
 class AbsorbTest(Env):
     def test_line_added_to_memory_md_becomes_a_note(self):
@@ -402,7 +462,8 @@ class CliTest(Env):
         sapwood.maintain(self.cfg, force=True)
         text = c.read_text(os.path.join(self.L["base"], "Sapwood Activity.md"))
         self.assertIn("- Codex: 1", text)
-        self.assertIn("[[Sapwood/notes/a|a]], 2 uses", text)
+        self.assertIn("`a`, 2 uses", text)
+        self.assertNotIn("[[", text)
 
     def test_add_update_replaces_body(self):
         self.run_cli("add", "--name", "n", "--description", "first", "--body", "one")
@@ -576,8 +637,18 @@ class ObsidianTest(Env):
 
     def test_cli_absent_means_none(self):
         with mock.patch("shutil.which", return_value=None):
-            self.assertIsNone(self.obsidian.unresolved_links(self.cfg))
             self.assertFalse(self.obsidian.open_note(self.cfg, "x"))
+
+    def test_tier_colours_read_on_dark_and_light(self):
+        def lum(rgb):
+            ch = [((rgb >> s) & 255) / 255 for s in (16, 8, 0)]
+            r, g, b = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in ch]
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+        for query, rgb in self.obsidian.GROUPS + [("hub", self.obsidian.HUB_COLOUR)]:
+            for bg in (0x1E1E1E, 0xFFFFFF):
+                hi, lo = sorted((lum(rgb), lum(bg)), reverse=True)
+                self.assertGreaterEqual((hi + 0.05) / (lo + 0.05), 3.0, "%s on #%06X" % (query, bg))
 
 
 class McpTest(Env):

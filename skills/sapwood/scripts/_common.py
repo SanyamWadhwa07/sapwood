@@ -7,7 +7,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 KINDS = ("user", "feedback", "project", "reference")
 TIERS = ("pinned", "hot", "warm", "cold", "archive")

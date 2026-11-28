@@ -169,15 +169,72 @@ def absorb(memory_text, last_generated, notes_dir):
     return found
 
 
+TOPIC_WORD = re.compile(r"[a-z][a-z]+")
+TOPIC_MIN_NOTES = 3
+TOPIC_STOP = frozenset("""
+a about after all also always an and any are as at be before but by can cannot could do does dont for from get
+had has have how if in into is it its just keep like make more most must my need never new no not now of on once
+one only or our out over own per same should so some such than that the their them then there these they this to
+too up use used uses using very via was way we were what when where which while who why will with without would
+yet you your user users note notes memory memories project projects feedback reference prefer prefers preference
+preferences want wants rule rules first last time day thing things work sure each instead see says ask tell run
+runs style state status plan plans fact facts lesson lessons workflow setup info detail details context
+""".split())
+
+
+def _topic_words(text):
+    out = []
+    for w in TOPIC_WORD.findall(text.lower()):
+        if w in TOPIC_STOP:
+            continue
+        if len(w) > 4 and w.endswith("ies"):
+            w = w[:-3] + "y"
+        elif len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "us", "is")):
+            w = w[:-1]
+        if len(w) > 2 and w not in TOPIC_STOP:
+            out.append(w)
+    return out
+
+
+def infer_topics(notes):
+    """A topic for each note that has none: the word in its file name that the most other names share.
+
+    Agents name notes after what they are about ("runpod-budget-cap", "eris-grader-environment"), so a
+    word that recurs across names is usually the project or tool. A word in more than half the names
+    says nothing, and a topic needs three notes. A name with no shared word falls back to the
+    description. Only the hubs use this; the notes are not changed.
+    """
+    words = {n["stem"]: _topic_words(n["stem"].replace("_", " ").replace("-", " ")) for n in notes}
+    df = {}
+    for ws in words.values():
+        for w in set(ws):
+            df[w] = df.get(w, 0) + 1
+    vocab = {w for w, k in df.items() if TOPIC_MIN_NOTES <= k <= len(notes) / 2}
+    picked = {}
+    for n in notes:
+        if n["topics"]:
+            continue
+        ws = [w for w in words[n["stem"]] if w in vocab] or [w for w in _topic_words(n["description"]) if w in vocab]
+        if ws:
+            picked[n["stem"]] = max(ws, key=lambda w: (df[w], -ws.index(w)))
+    size = {}
+    for w in picked.values():
+        size[w] = size.get(w, 0) + 1
+    return {s: w for s, w in picked.items() if size[w] >= TOPIC_MIN_NOTES}
+
+
 def hub_filename(topic):
     return BAD_FILENAME.sub("-", topic).strip(" .-") or "topic"
 
 
-def render_hub(topic, members, tiers, notes_rel):
+def render_hub(topic, members, tiers, notes_rel, guessed=False):
     lines = [
         "---", "type: memory-topic", "tags: [sapwood]", "---",
         "# %s" % topic, "", GENERATED % VERSION, "",
     ]
+    if guessed:
+        lines += ["Notes without `topics` are placed here by a word their names share. "
+                  "Give a note `topics:` to file it yourself.", ""]
     order = {t: i for i, t in enumerate(TIERS)}
     for n in sorted(members, key=lambda n: (order.get(tiers.get(n["stem"]), 9), n["stem"])):
         lines.append("- [[%s/%s|%s]] · %s · %s" % (

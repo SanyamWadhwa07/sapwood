@@ -276,13 +276,13 @@ def guard_writes(cfg, L, stems, session, cwd):
             upd["trust"] = "quarantined"
             upd["flags"] = sorted(set(n["flags"]) | {"external"})
             entries.append("%s quarantined: written in a session that read web or MCP content"
-                           % sapwood.note_link(cfg, L, stem))
+                           % sapwood.note_ref(stem))
         elif n["trust"] == "user" and stem not in approved:
             upd["trust"] = "agent"
-            entries.append("%s trust reset: an agent marked it trusted" % sapwood.note_link(cfg, L, stem))
+            entries.append("%s trust reset: an agent marked it trusted" % sapwood.note_ref(stem))
         if n["tier"] == "pinned" and stem not in approved:
             upd["tier"] = "warm"
-            entries.append("%s unpinned: an agent pinned it" % sapwood.note_link(cfg, L, stem))
+            entries.append("%s unpinned: an agent pinned it" % sapwood.note_ref(stem))
         if not n["scope"] and n["kind"] in ("project", "reference") and cwd:
             upd["scope"] = c.posix(os.path.abspath(cwd))
         if upd:

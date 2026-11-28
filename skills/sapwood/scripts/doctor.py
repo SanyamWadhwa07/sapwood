@@ -9,6 +9,7 @@ import subprocess
 from datetime import timedelta
 
 import _common as c
+import links
 
 OK, WARN, FAIL = "ok  ", "warn", "FAIL"
 
@@ -65,7 +66,8 @@ def checks(cfg):
         pending = [ch for ch in install.ADAPTERS[harness](cfg) if (ch["old"] or "") != ch["new"]]
         if pending:
             add(WARN, "%s config differs from what setup would write (%s)" % (
-                harness, ", ".join(os.path.basename(ch["path"]) for ch in pending)), "run: sapwood.py setup --harness %s --yes" % harness)
+                harness, ", ".join(os.path.basename(ch["path"]) for ch in pending)),
+                "run: sapwood.py setup --yes" + ("" if harness == "obsidian" else " --harness " + harness))
         else:
             add(OK, "%s is connected" % harness)
 
@@ -95,12 +97,18 @@ def checks(cfg):
         add(OK, "embeddings on (model2vec)")
     except ImportError:
         add(OK, "embeddings off; keyword search only (pip install model2vec to add them)")
-    waiting = sum(1 for n in c.load_notes(L["notes"]) if n["trust"] == "quarantined")
+    notes = c.load_notes(L["notes"])
+    waiting = sum(1 for n in notes if n["trust"] == "quarantined")
     if waiting:
         add(WARN, "%d notes waiting for your review" % waiting, "run: sapwood.py review")
+    broken = links.missing(notes, cfg["vault"])
+    if broken:
+        add(WARN, "%d links point at notes that don't exist: %s" % (
+            len(broken), "; ".join("%s -> %s" % b for b in broken[:8]) + ("; ..." if len(broken) > 8 else "")),
+            "write those notes, or edit the links (Obsidian draws them as grey nodes)")
     graph = obsidian.graph_change(cfg)
     if graph and graph[0]["old"] != graph[0]["new"]:
-        add(WARN, "Obsidian graph colours are missing", "run setup --yes with Obsidian closed")
+        add(WARN, "Obsidian graph colours are missing or out of date", "run: sapwood.py setup --yes, with Obsidian closed")
     return rows
 
 

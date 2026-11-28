@@ -36,7 +36,8 @@ newer, standard library only. Obsidian is for reading and browsing; Sapwood runs
 ## What you get
 
 - **One note per memory.** Markdown with a few properties (kind, topics, tier). Claude Code's own memory
-  files work as they are, and old names become aliases so existing links resolve.
+  files work as they are; a link that uses a note's name instead of its file name is rewritten to
+  `[[file|name]]`, so it resolves in Obsidian too.
 - **A small index.** Every session starts with about 600 tokens: what you pinned and what agents used
   lately. The budget is a setting.
 - **Search for everything else.** SQLite full-text search with field weights and stemming; with
@@ -45,8 +46,9 @@ newer, standard library only. Obsidian is for reading and browsing; Sapwood runs
   match it and aren't already in the index. Most prompts match nothing and get nothing.
 - **Any MCP client.** `sapwood.py mcp` serves `find`, `get` and `add`, with the index as the server's
   instructions, for Cursor, OpenCode, Windsurf, Claude Desktop, Codex and anything else that speaks MCP.
-- **`doctor`.** Checks every piece of the install, runs the hook command the way your tools will, and says
-  exactly what to fix. A weekly `Sapwood Activity.md` in the vault shows which agents used memory and how.
+- **`doctor`.** Checks every piece of the install, runs the hook command the way your tools will, lists
+  links to notes that don't exist, and says exactly what to fix. A weekly `Sapwood Activity.md` in the
+  vault shows which agents used memory and how.
 - **No duplicate pile-up.** `add` refuses a note that repeats an existing one and points to the note to update.
 - **Tiers that follow use.** Each use counts 1 and halves every week. Pinned, hot, warm, cold, archive;
   nothing is deleted, and a cold note comes back as soon as it is used.
@@ -55,8 +57,9 @@ newer, standard library only. Obsidian is for reading and browsing; Sapwood runs
 - **Untrusted notes wait for you.** A note written after an agent used a web or MCP tool, or one that trips
   the secret or injection scan, stays out of every session until you approve it from your terminal. Only
   you can approve or pin.
-- **Obsidian, coloured by tier.** The graph view shows each note's tier; a Bases dashboard lists what is
-  loaded, everything by tier, and what waits for review.
+- **Obsidian, coloured by tier.** The graph view shows each note's tier in colours that read on dark and
+  light themes, with topic hubs as branches; notes with no topics go under the word their file names
+  share. A Bases dashboard lists what is loaded, everything by tier, and what waits for review.
 - **Consolidation, if you want it.** One nightly call on your Codex or Claude plan proposes merges and
   flags contradictions in an inbox note. Nothing changes until you tick it.
 

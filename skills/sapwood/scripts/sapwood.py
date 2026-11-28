@@ -12,12 +12,14 @@ usage: sapwood.py <command> [options]   (run `sapwood.py <command> -h` for detai
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 from datetime import timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as c  # noqa: E402
+import links  # noqa: E402
 import tiering  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -88,20 +90,25 @@ def create_note(notes_dir, name, description, body, kind=None, topics=None, sour
     return stem
 
 
-def note_link(cfg, L, stem):
-    return "[[%s/%s|%s]]" % (tiering.notes_rel_path(cfg, L["notes"]), stem, stem)
+def note_ref(stem):
+    """How the log and the activity note name a note: not a [[link]], so they stay out of Obsidian's graph."""
+    return "`%s`" % stem
+
+
+LOG_LINK = re.compile(r"\[\[[^\]|]+\|([^\]]+)\]\]")
 
 
 def append_log(L, entries, now):
-    if not entries:
+    try:
+        old = c.read_text(L["log"])
+    except FileNotFoundError:
+        old = ""
+    # Logs written before 0.1.1 linked every note they named, which put the log at the centre of the graph.
+    if not entries and not LOG_LINK.search(old):
         return
     stamp = now.astimezone().strftime("%Y-%m-%d %H:%M")
     header = "# Sapwood log\n\nTier changes and quarantines, newest first. Written by Sapwood.\n\n"
-    try:
-        old = c.read_text(L["log"])
-        old_entries = [ln for ln in old.splitlines() if ln.startswith("- ")]
-    except FileNotFoundError:
-        old_entries = []
+    old_entries = [LOG_LINK.sub(r"`\1`", ln) for ln in old.splitlines() if ln.startswith("- ")]
     new = ["- %s · %s" % (stamp, e) for e in entries]
     c.write_text(L["log"], header + "\n".join((new + old_entries)[:LOG_CAP]) + "\n")
 
@@ -183,9 +190,18 @@ def _maintain(cfg, state, now):
     for line in tiering.absorb(mem_text, state.get("memory_md"), L["notes"]):
         stem = create_note(L["notes"], line[:60], line, line, source="memory-md")
         c.log_use(stem, "add", harness="memory-md", when=now)
-        entries.append("%s created from a line added to MEMORY.md" % note_link(cfg, L, stem))
+        entries.append("%s created from a line added to MEMORY.md" % note_ref(stem))
 
     notes = c.load_notes(L["notes"])
+    names = links.name_map(notes)
+    relinked = set()
+    for n in notes:
+        body = links.relink(n["body"], names)
+        if body != n["body"]:
+            n["text"] = n["text"][:len(n["text"]) - len(n["body"])] + body
+            n["body"] = body
+            relinked.add(n["stem"])
+            entries.append("%s: links by name rewritten to file names, so Obsidian resolves them" % note_ref(n["stem"]))
     events = c.read_uses()
     scores, counts, last = tiering.score_notes(events, now, cfg["half_life_days"])
     hashes = state.setdefault("hashes", {})
@@ -200,7 +216,7 @@ def _maintain(cfg, state, now):
         elif n["trust"] == "user" and n["stem"] not in approved:
             n["trust"] = upd["trust"] = "agent"
             entries.append("%s trust reset: trust comes only from `sapwood.py approve` or `pin` in a terminal"
-                           % note_link(cfg, L, n["stem"]))
+                           % note_ref(n["stem"]))
         h = c.content_hash(n["description"] + "\n" + n["body"])
         if hashes.get(n["stem"]) != h:
             reasons = c.scan_text(n["description"] + "\n" + n["body"])
@@ -209,10 +225,10 @@ def _maintain(cfg, state, now):
                 upd["flags"] = flags or None
             if flags and n["trust"] != "quarantined":
                 n["trust"] = upd["trust"] = "quarantined"
-                entries.append("%s quarantined (%s)" % (note_link(cfg, L, n["stem"]), ", ".join(flags)))
+                entries.append("%s quarantined (%s)" % (note_ref(n["stem"]), ", ".join(flags)))
             elif not flags and n["trust"] == "quarantined" and n["flags"]:
                 n["trust"] = upd["trust"] = "agent"
-                entries.append("%s released: the scan is now clean" % note_link(cfg, L, n["stem"]))
+                entries.append("%s released: the scan is now clean" % note_ref(n["stem"]))
             n["flags"] = flags
             hashes[n["stem"]] = h
 
@@ -226,7 +242,7 @@ def _maintain(cfg, state, now):
         if n["tier"] != new_tier:
             upd["tier"] = new_tier
             if n["tier"]:
-                entries.append("%s %s → %s" % (note_link(cfg, L, n["stem"]), n["tier"], new_tier))
+                entries.append("%s %s → %s" % (note_ref(n["stem"]), n["tier"], new_tier))
         uses = counts.get(n["stem"], 0) + pruned.get(n["stem"], 0)
         if str(n["meta"].get("uses") or 0) != str(uses):
             upd["uses"] = uses
@@ -234,19 +250,19 @@ def _maintain(cfg, state, now):
             day = last[n["stem"]].astimezone().strftime("%Y-%m-%d")
             if n["meta"].get("last_used") != day:
                 upd["last_used"] = day
-        if upd and c.write_if_changed(n["path"], c.set_fields(n["text"], upd)):
+        if (upd or n["stem"] in relinked) and c.write_if_changed(n["path"], c.set_fields(n["text"], upd)):
             changed += 1
 
     c.write_if_changed(L["memory_md"], mem)
     state["memory_md"] = mem
     write_hubs(cfg, L, notes, tiers)
-    write_activity(cfg, L, notes, events, now)
-    import obsidian
-    broken = obsidian.unresolved_links(cfg)
-    if broken is not None and len(broken) != state.get("broken_links"):
+    write_activity(L, notes, events, now)
+    broken = links.missing(notes, cfg["vault"])
+    if len(broken) != state.get("broken_links"):
         state["broken_links"] = len(broken)
         if broken:
-            entries.append("%d broken links in memory notes: %s" % (len(broken), "; ".join(broken[:5])))
+            entries.append("%d links in memory notes point at notes that don't exist; `sapwood.py doctor` lists them"
+                           % len(broken))
     try:
         import search
         search.build_index(notes, tiers)
@@ -268,7 +284,7 @@ def _maintain(cfg, state, now):
 AGENT_NAMES = {"claude-code": "Claude Code", "codex": "Codex", "antigravity": "Antigravity"}
 
 
-def write_activity(cfg, L, notes, events, now):
+def write_activity(L, notes, events, now):
     """Sapwood Activity.md: the last 7 days at a glance, so you can see whether memory is being used."""
     week = [e for e in events if (c.parse_time(e.get("ts")) or now) >= now - timedelta(days=7)]
     by_stem = {n["stem"]: n for n in notes}
@@ -284,28 +300,31 @@ def write_activity(cfg, L, notes, events, now):
            "## Memory use by agent"]
     out += ["- %s: %d" % kv for kv in sorted(agents.items(), key=lambda kv: -kv[1])] or ["- none yet"]
     out += ["", "## Most used notes"]
-    out += ["- %s, %d uses: %s" % (note_link(cfg, L, s), k, by_stem[s]["description"])
+    out += ["- %s, %d uses: %s" % (note_ref(s), k, by_stem[s]["description"])
             for s, k in sorted(uses.items(), key=lambda kv: -kv[1])[:10]] or ["- none yet"]
     new = [n for n in notes if (c.parse_time(n["created"]) or now - timedelta(days=30)) >= now - timedelta(days=7)]
     out += ["", "## New notes"]
-    out += ["- %s from %s" % (note_link(cfg, L, n["stem"]), n["meta"].get("source") or "an agent") for n in new[:20]] or ["- none"]
+    out += ["- %s from %s" % (note_ref(n["stem"]), n["meta"].get("source") or "an agent") for n in new[:20]] or ["- none"]
     waiting = [n for n in notes if n["trust"] == "quarantined"]
     out += ["", "## Waiting for your review"]
-    out += ["- %s (%s)" % (note_link(cfg, L, n["stem"]), ", ".join(n["flags"]) or "held") for n in waiting] or ["- nothing"]
+    out += ["- %s (%s)" % (note_ref(n["stem"]), ", ".join(n["flags"]) or "held") for n in waiting] or ["- nothing"]
     c.write_if_changed(os.path.join(L["base"], "Sapwood Activity.md"), "\n".join(out) + "\n")
 
 
 def write_hubs(cfg, L, notes, tiers):
     rel = tiering.notes_rel_path(cfg, L["notes"])
+    spelled = {t.lower(): t for n in notes for t in n["topics"]}
+    inferred = {s: spelled.get(w, w) for s, w in tiering.infer_topics(notes).items()}
     groups = {}
     for n in notes:
-        for t in n["topics"]:
+        for t in n["topics"] or ([inferred[n["stem"]]] if n["stem"] in inferred else []):
             groups.setdefault(t, []).append(n)
     wanted = set()
     for topic, members in groups.items():
         fname = tiering.hub_filename(topic) + ".md"
         wanted.add(fname)
-        c.write_if_changed(os.path.join(L["topics"], fname), tiering.render_hub(topic, members, tiers, rel))
+        guessed = any(n["stem"] in inferred for n in members)
+        c.write_if_changed(os.path.join(L["topics"], fname), tiering.render_hub(topic, members, tiers, rel, guessed))
     mark = "<!-- generated by sapwood"
     for fname in os.listdir(L["topics"]):
         path = os.path.join(L["topics"], fname)
@@ -438,7 +457,7 @@ def _set_and_log(cfg, name, fields, entry, approve=False):
         state["approved"] = sorted(set(state.get("approved", [])) | {n["stem"]})
         c.save_state(state)
     c.write_text(n["path"], c.set_fields(n["text"], fields))
-    append_log(L, ["%s %s" % (note_link(cfg, L, n["stem"]), entry)], c.now_utc())
+    append_log(L, ["%s %s" % (note_ref(n["stem"]), entry)], c.now_utc())
     return n["stem"]
 
 
