@@ -2,6 +2,8 @@
 <h1 align="center">Sapwood</h1>
 <p align="center">One long-term memory for every coding agent you use, kept as notes in your Obsidian vault.</p>
 
+<p align="center"><a href="docs/assets/demo.mp4"><img src="docs/assets/demo.gif" width="760" alt="Sapwood in 15 seconds: three agents' separate memories merge into one tree-ring diagram; using a note moves it to the outer ring and into the index; a week later the rest settle deeper; 95% of real questions find the right note"></a></p>
+
 You correct Claude Code on Monday, and Codex makes the same mistake on Tuesday, because each tool keeps
 its own memory where the others can't see it. Sapwood gives Claude Code, Codex and Antigravity one
 memory: plain Markdown notes in an Obsidian vault on your machine. Notes your agents use stay in a small
