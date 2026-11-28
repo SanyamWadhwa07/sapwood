@@ -235,6 +235,12 @@ def _maintain(cfg, state, now):
     c.write_if_changed(L["memory_md"], mem)
     state["memory_md"] = mem
     write_hubs(cfg, L, notes, tiers)
+    import obsidian
+    broken = obsidian.unresolved_links(cfg)
+    if broken is not None and len(broken) != state.get("broken_links"):
+        state["broken_links"] = len(broken)
+        if broken:
+            entries.append("%d broken links in memory notes: %s" % (len(broken), "; ".join(broken[:5])))
     try:
         import search
         search.build_index(notes, tiers)
@@ -411,12 +417,26 @@ def cmd_unpin(args):
     maintain(cfg, force=True)
 
 
+def cmd_open(args):
+    import obsidian
+    cfg = c.load_config()
+    n = resolve(c.load_notes(c.layout(cfg)["notes"]), args.name)
+    if n is None:
+        raise SystemExit("sapwood: no note named %s" % args.name)
+    if not obsidian.open_note(cfg, n["stem"]):
+        print(n["path"])
+
+
 def cmd_review(args):
     cfg = c.load_config()
     L = c.layout(cfg)
     waiting = [n for n in c.load_notes(L["notes"]) if n["trust"] == "quarantined"]
     if not waiting:
         print("sapwood: nothing waiting for review.")
+    if waiting and args.open:
+        import obsidian
+        for n in waiting:
+            obsidian.open_note(cfg, n["stem"])
     for n in waiting:
         print("%s | %s | %s" % (n["stem"], ", ".join(n["flags"]) or "manual", n["description"]))
     if waiting:
@@ -508,9 +528,10 @@ def cmd_setup(args):
     print("sapwood: scripts installed in %s; agents call: %s" % (bin_dir, merged["cmd"]))
     if res:
         print("sapwood: %d notes, MEMORY.md %d chars." % (res["notes"], res["memory_chars"]))
-    if args.harness:
-        import install
-        install.run(merged, args.harness, apply=args.yes)
+    import install
+    import obsidian
+    obsidian.write_base(merged)
+    install.run(merged, ["obsidian"] + (args.harness or []), apply=args.yes)
 
 
 def cmd_uninstall(args):
@@ -572,11 +593,17 @@ def main(argv=None):
     s.set_defaults(func=lambda a: __import__("hook").run(a.event, a.harness))
 
     s = sub.add_parser("uninstall", help="remove Sapwood's hooks from agent tools (notes are kept)")
-    s.add_argument("--harness", action="append", required=True, choices=["claude-code", "codex", "antigravity"])
+    s.add_argument("--harness", action="append", required=True,
+                   choices=["obsidian", "claude-code", "codex", "antigravity"])
     s.add_argument("--yes", action="store_true", help="apply after showing the changes")
     s.set_defaults(func=cmd_uninstall)
 
+    s = sub.add_parser("open", help="open a note in Obsidian (prints its path without the Obsidian CLI)")
+    s.add_argument("name")
+    s.set_defaults(func=cmd_open)
+
     s = sub.add_parser("review", help="list notes waiting for review")
+    s.add_argument("--open", action="store_true", help="also open them in Obsidian")
     s.set_defaults(func=cmd_review)
     s = sub.add_parser("stats", help="tier counts and index size")
     s.set_defaults(func=cmd_stats)

@@ -426,6 +426,48 @@ class HookTest(Env):
         self.assertTrue(os.path.isfile(os.path.join(self.home, "hook-errors.log")))
 
 
+class ObsidianTest(Env):
+    def setUp(self):
+        super().setUp()
+        import install
+        import obsidian
+        self.install, self.obsidian = install, obsidian
+        self.graph = os.path.join(self.vault, ".obsidian", "graph.json")
+        mine = {"query": "tag:#work", "color": {"a": 1, "rgb": 123}}
+        c.write_text(self.graph, json.dumps({"colorGroups": [mine], "repelStrength": 10}, indent=2))
+
+    def apply(self, remove=False):
+        with redirect_stdout(io.StringIO()):
+            return self.install.run(self.cfg, ["obsidian"], apply=True, remove=remove)
+
+    def test_colour_groups_merge_and_unmerge(self):
+        self.apply()
+        data = json.loads(c.read_text(self.graph))
+        queries = [g["query"] for g in data["colorGroups"]]
+        self.assertEqual(queries[0], 'path:"Sapwood/notes" [trust:quarantined]')
+        self.assertIn('path:"Sapwood/notes" [tier:hot]', queries)
+        self.assertEqual(queries[-1], "tag:#work")
+        self.assertEqual(data["repelStrength"], 10)
+        self.assertEqual(self.apply(), [])
+        self.apply(remove=True)
+        self.assertEqual([g["query"] for g in json.loads(c.read_text(self.graph))["colorGroups"]], ["tag:#work"])
+
+    def test_vault_never_opened_in_obsidian_is_skipped(self):
+        shutil.rmtree(os.path.join(self.vault, ".obsidian"))
+        self.assertEqual(self.obsidian.graph_change(self.cfg), [])
+
+    def test_base_file(self):
+        self.obsidian.write_base(self.cfg)
+        text = c.read_text(os.path.join(self.L["base"], "Sapwood.base"))
+        self.assertIn('file.inFolder("Sapwood/notes")', text)
+        self.assertIn("name: Waiting for review", text)
+
+    def test_cli_absent_means_none(self):
+        with mock.patch("shutil.which", return_value=None):
+            self.assertIsNone(self.obsidian.unresolved_links(self.cfg))
+            self.assertFalse(self.obsidian.open_note(self.cfg, "x"))
+
+
 GSD_SETTINGS = {
     "model": "opus",
     "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "node gsd-check-update.js"}]}],

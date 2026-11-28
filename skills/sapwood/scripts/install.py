@@ -190,7 +190,12 @@ def antigravity(cfg, remove=False):
     return changes
 
 
-ADAPTERS = {"claude-code": claude_code, "codex": codex, "antigravity": antigravity}
+def obsidian_graph(cfg, remove=False):
+    import obsidian
+    return obsidian.graph_change(cfg, remove=remove)
+
+
+ADAPTERS = {"obsidian": obsidian_graph, "claude-code": claude_code, "codex": codex, "antigravity": antigravity}
 
 
 # ---------------------------------------------------------------- apply
@@ -224,6 +229,11 @@ def run(cfg, harnesses, apply=False, remove=False):
         return []
     for ch in changes:
         print(diff(ch) + "\n")
+    if any(ch["harness"] == "obsidian" for ch in changes):
+        import obsidian
+        if obsidian.is_running():
+            print("sapwood: Obsidian is open and may overwrite graph.json when it closes. "
+                  "Close it before applying, or re-run setup after closing it.")
     if not apply:
         print("sapwood: nothing written. Re-run with --yes to apply these changes (backups go to %s)."
               % os.path.join(c.home(), "backups"))
