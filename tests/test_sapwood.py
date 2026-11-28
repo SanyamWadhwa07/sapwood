@@ -290,6 +290,16 @@ class TrustHardeningTest(Env):
         self.assertEqual(c.load_note(self.path(stem))["trust"], "quarantined")
         self.assertNotIn("tip", self.memory())
 
+    def test_desktop_app_interface_tools_do_not_hold_notes(self):
+        for tool in ("mcp__ccd_turn__update_plan", "mcp__ccd_turn__wrap_up", "mcp__ccd_session__mark_chapter"):
+            self.tool("d", tool)
+        stem = self.note("from-desktop", "Saved in a desktop session")
+        self.tool("d", "Bash", {"command": "echo saved"})
+        self.assertEqual(c.load_note(self.path(stem))["trust"], "agent")
+        for tool in ("mcp__claude-in-chrome__get_page_text", "mcp__Claude_Browser__navigate", "mcp__ccd_pr__get_status",
+                     "mcp__ccd_session_mgmt__list_events"):
+            self.assertTrue(self.hook.is_external_tool(tool), tool)
+
     def test_lines_added_to_memory_md_in_a_web_session_are_held(self):
         self.tool("w", "WebFetch")
         with open(self.L["memory_md"], "a", encoding="utf-8") as fh:

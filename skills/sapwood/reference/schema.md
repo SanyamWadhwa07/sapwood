@@ -68,7 +68,8 @@ Nothing is deleted. A cold note comes back to hot as soon as agents use it again
 
 - `agent`: written by an agent in a session that read no web or MCP content.
 - `quarantined` (held): tripped the secret scan or the injection scan, or changed after its session
-  used a web, browser or MCP tool, however it was written. Lines added to `MEMORY.md` in such a session
+  used a web, browser or MCP tool, however it was written. The Claude desktop app's own interface tools
+  (task list, chapters, panes, settings) don't count; its PR, connector and transcript tools do. Lines added to `MEMORY.md` in such a session
   become held notes. Never in `MEMORY.md` or any injected context, topics included; `get` prints a
   warning. Each hold is a file in `~/.sapwood/held/`, so editing the note's `trust:` line does not
   release it; only `approve` does.

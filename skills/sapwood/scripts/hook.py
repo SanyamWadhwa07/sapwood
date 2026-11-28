@@ -22,6 +22,13 @@ WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit", "apply_patch", "wri
                "replace_file_content", "multi_replace_file_content"}
 EXTERNAL_TOOLS = {"WebFetch", "WebSearch", "web_search", "read_url_content", "search_web"}
 EXTERNAL_PREFIXES = ("mcp__", "mcp_", "browser_")
+# MCP tools the Claude desktop app uses to run its own interface (task list, chapters, panes, windows,
+# settings). They return app state, never outside text, and every desktop session calls them, so
+# counting them as external would hold every note a desktop session saves. Anything that reads
+# content from elsewhere (browsers, connectors, other sessions' transcripts, PR comments) stays external.
+LOCAL_PREFIXES = ("mcp__ccd_turn__", "mcp__ccd_session__", "mcp__ccd_view__", "mcp__ccd_window__",
+                  "mcp__ccd_sidebar__", "mcp__ccd_settings__", "mcp__ccd_directory__", "mcp__ccd_host__",
+                  "mcp__ccd_connectors__")
 SHELL_WRITE = re.compile(r"(?i)(>|\bset-content\b|\badd-content\b|\bout-file\b|\btee\b|\bsed\s+-i\b|\bcp\b|\bmv\b"
                          r"|\bcopy-item\b|\bmove-item\b|\bnew-item\b|\bremove-item\b|\brm\b)")
 ADD_NAME = re.compile(r"""sapwood\.py["']?\s+add\b.*?--name\s+(?:"([^"]+)"|'([^']+)'|(\S+))""", re.S)
@@ -171,7 +178,9 @@ def is_own_tool(tool):
 
 
 def is_external_tool(tool):
-    return not is_own_tool(tool) and (tool in EXTERNAL_TOOLS or tool.startswith(EXTERNAL_PREFIXES))
+    if is_own_tool(tool) or tool.startswith(LOCAL_PREFIXES):
+        return False
+    return tool in EXTERNAL_TOOLS or tool.startswith(EXTERNAL_PREFIXES)
 
 
 def payload_cwd(payload):
