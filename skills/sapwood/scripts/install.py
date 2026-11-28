@@ -15,7 +15,7 @@ from datetime import datetime
 
 import _common as c
 
-MARK = re.compile(r"sapwood(?:\.py)?\"?\s+hook\s+(?:session-start|post-tool)\b")
+MARK = re.compile(r"sapwood(?:\.py)?\"?\s+hook\s+(?:session-start|prompt|post-tool)\b")
 BLOCK_START = "<!-- sapwood:start -->"
 BLOCK_END = "<!-- sapwood:end -->"
 CLAUDE_TOOLS = "^(Read|Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|WebFetch|WebSearch|mcp__.*)$"
@@ -142,6 +142,7 @@ def claude_code(cfg, remove=False):
         new["autoMemoryDirectory"] = notes
         hooks.setdefault("SessionStart", []).append(
             {"matcher": SESSION_MATCHER, "hooks": [handler(cfg, "session-start", "claude-code", 30)]})
+        hooks.setdefault("UserPromptSubmit", []).append({"hooks": [handler(cfg, "prompt", "claude-code", 10)]})
         hooks.setdefault("PostToolUse", []).append(
             {"matcher": CLAUDE_TOOLS, "hooks": [handler(cfg, "post-tool", "claude-code", 10, background=True)]})
     return [{"harness": "claude-code", "path": path, "old": old, "new": _dump(new), "meta": meta}]
@@ -159,6 +160,7 @@ def codex(cfg, remove=False):
             {"matcher": SESSION_MATCHER, "hooks": [dict(handler(cfg, "session-start", "codex", 30),
                                                         statusMessage="Loading memory",
                                                         additionalContextLimit=12000)]})
+        hooks.setdefault("UserPromptSubmit", []).append({"hooks": [handler(cfg, "prompt", "codex", 10)]})
         hooks.setdefault("PostToolUse", []).append(
             {"hooks": [handler(cfg, "post-tool", "codex", 10, background=True)]})
     if not hooks:
@@ -216,10 +218,26 @@ def backup(path):
     return dest
 
 
+def mcp_instructions(cfg):
+    """How to register Sapwood's MCP server in each tool. Printed, never written: you run them."""
+    exe, _, script = cfg["cmd"].partition(" ")
+    server = {"command": exe.strip('"'), "args": [script.strip().strip('"'), "mcp"]}
+    return "\n".join([
+        "Sapwood also runs as an MCP server (tools find, get, add; the index arrives as server instructions).",
+        "Register it yourself in the tools you use:",
+        "  Codex:        codex mcp add sapwood -- %s mcp" % cfg["cmd"],
+        "  Claude Code:  claude mcp add --scope user sapwood -- %s mcp" % cfg["cmd"],
+        "  Cursor, Windsurf, Claude Desktop, Antigravity and others, in their mcpServers JSON:",
+        "    " + json.dumps({"sapwood": server}),
+    ])
+
+
 def run(cfg, harnesses, apply=False, remove=False):
     if "agents-md" in harnesses:
         print("Paste this into the AGENTS.md (or rules file) of any other agent tool:\n")
         print(BLOCK_START + "\n" + pointer_block(cfg) + "\n" + BLOCK_END + "\n")
+    if "mcp" in harnesses:
+        print(mcp_instructions(cfg) + "\n")
     changes = []
     for h in harnesses:
         if h in ADAPTERS:

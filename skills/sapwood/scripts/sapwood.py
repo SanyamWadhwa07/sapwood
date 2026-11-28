@@ -14,6 +14,7 @@ import json
 import os
 import shutil
 import sys
+from datetime import timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as c  # noqa: E402
@@ -185,7 +186,8 @@ def _maintain(cfg, state, now):
         entries.append("%s created from a line added to MEMORY.md" % note_link(cfg, L, stem))
 
     notes = c.load_notes(L["notes"])
-    scores, counts, last = tiering.score_notes(c.read_uses(), now, cfg["half_life_days"])
+    events = c.read_uses()
+    scores, counts, last = tiering.score_notes(events, now, cfg["half_life_days"])
     hashes = state.setdefault("hashes", {})
     pruned = state.get("pruned_uses", {})
     approved = set(state.get("approved", []))
@@ -238,6 +240,7 @@ def _maintain(cfg, state, now):
     c.write_if_changed(L["memory_md"], mem)
     state["memory_md"] = mem
     write_hubs(cfg, L, notes, tiers)
+    write_activity(cfg, L, notes, events, now)
     import obsidian
     broken = obsidian.unresolved_links(cfg)
     if broken is not None and len(broken) != state.get("broken_links"):
@@ -260,6 +263,36 @@ def _maintain(cfg, state, now):
         by_tier[t] = by_tier.get(t, 0) + 1
     return {"notes": len(notes), "tiers": by_tier, "changed": changed, "memory_chars": len(mem),
             "memory_lines": mem.count("\n"), "quarantined": pending, "log": entries}
+
+
+AGENT_NAMES = {"claude-code": "Claude Code", "codex": "Codex", "antigravity": "Antigravity"}
+
+
+def write_activity(cfg, L, notes, events, now):
+    """Sapwood Activity.md: the last 7 days at a glance, so you can see whether memory is being used."""
+    week = [e for e in events if (c.parse_time(e.get("ts")) or now) >= now - timedelta(days=7)]
+    by_stem = {n["stem"]: n for n in notes}
+    agents, uses = {}, {}
+    for e in week:
+        if e.get("op") in ("get", "read", "write", "add", "find"):
+            name = AGENT_NAMES.get(e.get("harness"))
+            if name:
+                agents[name] = agents.get(name, 0) + 1
+        if e.get("op") != "find" and e["note"] in by_stem:
+            uses[e["note"]] = uses.get(e["note"], 0) + 1
+    out = ["# Sapwood activity", "", "The last 7 days, as of %s. Written by Sapwood." % now.astimezone().strftime("%Y-%m-%d %H:%M"), "",
+           "## Memory use by agent"]
+    out += ["- %s: %d" % kv for kv in sorted(agents.items(), key=lambda kv: -kv[1])] or ["- none yet"]
+    out += ["", "## Most used notes"]
+    out += ["- %s, %d uses: %s" % (note_link(cfg, L, s), k, by_stem[s]["description"])
+            for s, k in sorted(uses.items(), key=lambda kv: -kv[1])[:10]] or ["- none yet"]
+    new = [n for n in notes if (c.parse_time(n["created"]) or now - timedelta(days=30)) >= now - timedelta(days=7)]
+    out += ["", "## New notes"]
+    out += ["- %s from %s" % (note_link(cfg, L, n["stem"]), n["meta"].get("source") or "an agent") for n in new[:20]] or ["- none"]
+    waiting = [n for n in notes if n["trust"] == "quarantined"]
+    out += ["", "## Waiting for your review"]
+    out += ["- %s (%s)" % (note_link(cfg, L, n["stem"]), ", ".join(n["flags"]) or "held") for n in waiting] or ["- nothing"]
+    c.write_if_changed(os.path.join(L["base"], "Sapwood Activity.md"), "\n".join(out) + "\n")
 
 
 def write_hubs(cfg, L, notes, tiers):
@@ -331,11 +364,31 @@ def cmd_add(args):
         c.write_text(existing, "---\n" + fm + "\n---\n\n" + body.strip() + "\n")
         stem = note["stem"]
     else:
+        twin = None if args.force else near_duplicate(L["notes"], args.name, args.description + " " + body)
+        if twin:
+            raise SystemExit("sapwood: %s already says this. Update it instead: add --update --name %s ... "
+                             "(or --supersedes %s for a replacement, or --force to keep both)." % (twin, twin, twin))
         stem = create_note(L["notes"], args.name, args.description, body, kind=args.kind, topics=topics,
                            source=args.source or harness(), scope=scope, supersedes=supersedes,
                            trust="quarantined" if reasons else "agent", flags=reasons)
     c.log_use(stem, "add", harness=args.source or harness())
     print("sapwood: saved %s%s" % (stem, " (quarantined: %s)" % ", ".join(reasons) if reasons else ""))
+
+
+def near_duplicate(notes_dir, name, text, threshold=0.5):
+    """A live note with the same name, or whose text overlaps this one heavily (3-word shingles)."""
+    import consolidate
+    if os.path.isfile(os.path.join(notes_dir, c.slugify(name) + ".md")):
+        return c.slugify(name)
+    mine = consolidate.shingles(text)
+    best, best_score = None, threshold
+    for n in c.load_notes(notes_dir):
+        if n["tier"] == "archive":
+            continue
+        s = consolidate.jaccard(mine, consolidate.shingles(n["description"] + " " + n["body"]))
+        if s >= best_score:
+            best, best_score = n["stem"], s
+    return best
 
 
 def cmd_get(args):
@@ -637,6 +690,11 @@ def cmd_setup(args):
     print("sapwood: open the vault in Obsidian: %s" % uri)
 
 
+def cmd_doctor(args):
+    import doctor
+    sys.exit(doctor.run(c.load_config()))
+
+
 def cmd_import(args):
     import importer
     importer.run(c.load_config(), apply=args.yes, replay=not args.no_history)
@@ -658,8 +716,8 @@ def main(argv=None):
     s.add_argument("--pack", help="for a new vault: coder, forest, paper, bare or none")
     s.add_argument("--theme", help="override the pack's theme (or none)")
     s.add_argument("--plugins", help="override the pack's plugins, comma-separated (or none)")
-    s.add_argument("--harness", action="append", choices=["claude-code", "codex", "antigravity", "agents-md"],
-                   help="connect this agent tool (repeatable)")
+    s.add_argument("--harness", action="append", choices=["claude-code", "codex", "antigravity", "agents-md", "mcp"],
+                   help="connect this agent tool (repeatable); agents-md and mcp print what to add elsewhere")
     s.add_argument("--yes", action="store_true", help="do it; without this, setup only shows what it would do")
     s.add_argument("--open", action="store_true", help="open the vault in Obsidian afterwards")
     s.set_defaults(func=cmd_setup)
@@ -680,6 +738,7 @@ def main(argv=None):
     s.add_argument("--supersedes", help="comma-separated names this note replaces")
     s.add_argument("--source", help="harness name (default: $SAPWOOD_HARNESS or cli)")
     s.add_argument("--update", action="store_true", help="replace the note of this name if it exists")
+    s.add_argument("--force", action="store_true", help="save even if a note already says much the same")
     s.set_defaults(func=cmd_add)
 
     s = sub.add_parser("get", help="print notes")
@@ -700,7 +759,7 @@ def main(argv=None):
         s.set_defaults(func=fn)
 
     s = sub.add_parser("hook", help="called by agent tools; not for direct use")
-    s.add_argument("event", choices=["session-start", "post-tool"])
+    s.add_argument("event", choices=["session-start", "prompt", "post-tool"])
     s.add_argument("--harness", required=True)
     s.set_defaults(func=lambda a: __import__("hook").run(a.event, a.harness))
 
@@ -736,6 +795,10 @@ def main(argv=None):
     s.set_defaults(func=cmd_schedule)
     s = sub.add_parser("stats", help="tier counts and index size")
     s.set_defaults(func=cmd_stats)
+    s = sub.add_parser("doctor", help="check the install end to end and say what to fix")
+    s.set_defaults(func=cmd_doctor)
+    s = sub.add_parser("mcp", help="run as an MCP server over stdio (find, get, add, and the index as instructions)")
+    s.set_defaults(func=lambda a: __import__("mcp_server").serve())
 
     args = p.parse_args(argv)
     args.func(args)

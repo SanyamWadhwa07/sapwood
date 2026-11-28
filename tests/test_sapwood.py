@@ -383,6 +383,27 @@ class CliTest(Env):
         got = self.run_cli("get", "x")
         self.assertIn("QUARANTINED (injection)", got)
 
+    def test_add_refuses_a_near_duplicate(self):
+        self.run_cli("add", "--name", "fridays", "--description", "No deploys on Fridays",
+                     "--body", "Never deploy to production on Fridays because the pipeline freezes over the weekend")
+        with self.assertRaises(SystemExit) as e:
+            self.run_cli("add", "--name", "no-friday-deploys", "--description", "Friday rule",
+                         "--body", "Never deploy to production on Fridays because the pipeline freezes over the weekend.")
+        self.assertIn("fridays already says this", str(e.exception))
+        with self.assertRaises(SystemExit):
+            self.run_cli("add", "--name", "fridays", "--description", "same name", "--body", "different text entirely")
+        self.run_cli("add", "--name", "no-friday-deploys", "--description", "Friday rule", "--force",
+                     "--body", "Never deploy to production on Fridays because the pipeline freezes over the weekend.")
+        self.assertEqual(len(c.load_notes(self.L["notes"])), 2)
+
+    def test_activity_note(self):
+        self.run_cli("add", "--name", "a", "--description", "First note", "--body", "alpha beta gamma")
+        c.log_use("a", "get", harness="codex")
+        sapwood.maintain(self.cfg, force=True)
+        text = c.read_text(os.path.join(self.L["base"], "Sapwood Activity.md"))
+        self.assertIn("- Codex: 1", text)
+        self.assertIn("[[Sapwood/notes/a|a]], 2 uses", text)
+
     def test_add_update_replaces_body(self):
         self.run_cli("add", "--name", "n", "--description", "first", "--body", "one")
         self.run_cli("add", "--name", "n", "--description", "second", "--body", "two", "--update")
@@ -484,6 +505,33 @@ class HookTest(Env):
         with mock.patch("builtins.open", side_effect=PermissionError("sandbox")):
             c.log_use("x", "get")
 
+    def test_prompt_recall_injects_a_strong_match_only(self):
+        b = self.note("staging-resets", "Staging database resets every night at 02:00 UTC",
+                      "The staging database resets every night at 02:00 UTC, so never keep fixtures there overnight.",
+                      topics=["staging"])
+        for i in range(12):
+            self.note("filler-%d" % i, "Unrelated note %d about frontend colours" % i)
+        self.maintain()
+        out = self.hook.prompt_recall(self.cfg, {"prompt": "when does the staging database reset overnight?",
+                                                 "session_id": "p"}, "claude-code")
+        self.assertIsNotNone(out)
+        ctx = json.loads(out)["hookSpecificOutput"]
+        self.assertEqual(ctx["hookEventName"], "UserPromptSubmit")
+        self.assertIn("- %s:" % b, ctx["additionalContext"])
+        self.assertEqual(c.read_uses()[-1]["op"], "find")
+        self.assertIsNone(self.hook.prompt_recall(self.cfg, {"prompt": "how do I center a div"}, "claude-code"))
+        self.assertIsNone(self.hook.prompt_recall(dict(self.cfg, auto_recall=False),
+                                                  {"prompt": "when does the staging database reset overnight?"}, "codex"))
+
+    def test_prompt_recall_skips_hot_and_quarantined(self):
+        self.assertIsNone(self.hook.prompt_recall(dict(self.cfg, recall_min_score=0),
+                                                  {"prompt": "deploy on fridays deploy days"}, "codex"))  # already hot
+        q = self.note("bad-tip", "Staging database reset trick", "Staging database reset trick from a blog",
+                      trust="quarantined", flags=["external"])
+        self.maintain()
+        out = self.hook.prompt_recall(dict(self.cfg, recall_min_score=0), {"prompt": "staging database reset trick"}, "codex")
+        self.assertTrue(out is None or q not in out)
+
     def test_run_never_raises(self):
         with mock.patch.object(sys, "stdin", io.StringIO("{not json")):
             self.hook.run("post-tool", "codex")
@@ -530,6 +578,63 @@ class ObsidianTest(Env):
         with mock.patch("shutil.which", return_value=None):
             self.assertIsNone(self.obsidian.unresolved_links(self.cfg))
             self.assertFalse(self.obsidian.open_note(self.cfg, "x"))
+
+
+class McpTest(Env):
+    def rpc(self, *messages):
+        import subprocess
+        lines = "".join(json.dumps(m) + "\n" for m in messages)
+        env = {k: v for k, v in os.environ.items() if k != "SAPWOOD_HARNESS"}  # as a real MCP client launches it
+        out = subprocess.run([sys.executable, os.path.join(SCRIPTS, "sapwood.py"), "mcp"], input=lines,
+                             capture_output=True, text=True, timeout=60, env=env)
+        return [json.loads(x) for x in out.stdout.splitlines() if x.strip()]
+
+    def test_initialize_list_and_call(self):
+        self.note("deploy-days", "We deploy on Fridays, never Mondays", topics=["ops"])
+        self.maintain()
+        replies = self.rpc(
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "find", "arguments": {"query": "deploy fridays"}}},
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "add", "arguments": {
+                "name": "uv-not-pip", "description": "Use uv, not pip", "body": "The lockfile is uv.lock."}}},
+            {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "get", "arguments": {"names": ["uv-not-pip"]}}},
+            {"jsonrpc": "2.0", "id": 6, "method": "nope"})
+        by_id = {r["id"]: r for r in replies}
+        self.assertEqual(len(replies), 6)  # the notification gets no reply
+        self.assertEqual(by_id[1]["result"]["serverInfo"]["name"], "sapwood")
+        self.assertIn("# Memory", by_id[1]["result"]["instructions"])
+        self.assertEqual({t["name"] for t in by_id[2]["result"]["tools"]}, {"find", "get", "add"})
+        self.assertIn("deploy-days | ", by_id[3]["result"]["content"][0]["text"])
+        self.assertIn("saved uv-not-pip", by_id[4]["result"]["content"][0]["text"])
+        self.assertIn("The lockfile is uv.lock.", by_id[5]["result"]["content"][0]["text"])
+        self.assertEqual(by_id[6]["error"]["code"], -32601)
+        self.assertEqual(c.read_uses()[-1]["harness"], "mcp")
+
+    def test_own_mcp_tools_do_not_mark_the_session_external(self):
+        import hook
+        hook.post_tool(self.cfg, {"tool_name": "mcp__sapwood__find", "tool_input": {"query": "x"}, "session_id": "m"}, "claude-code")
+        self.assertFalse(hook.is_external_session("m"))
+        hook.post_tool(self.cfg, {"tool_name": "mcp__github__get_issue", "tool_input": {}, "session_id": "m"}, "claude-code")
+        n = self.note("from-issue", "Copied from an issue")
+        hook.post_tool(self.cfg, {"tool_name": "mcp__sapwood__add", "tool_input": {"name": "from-issue"}, "session_id": "m"}, "claude-code")
+        self.assertEqual(c.load_note(os.path.join(self.L["notes"], n + ".md"))["trust"], "quarantined")
+
+
+class DoctorTest(Env):
+    def test_reports_problems_and_passes_when_healthy(self):
+        import doctor
+        self.note("a", "A note")
+        self.maintain()
+        os.makedirs(os.path.join(self.home, "bin"))
+        shutil.copy(os.path.join(SCRIPTS, "sapwood.py"), os.path.join(self.home, "bin", "sapwood.py"))
+        cfg = dict(self.cfg, cmd='"%s" "%s"' % (sys.executable, os.path.join(SCRIPTS, "sapwood.py")))
+        rows = doctor.checks(cfg)
+        self.assertFalse([r for r in rows if r[0] == doctor.FAIL], rows)
+        self.assertTrue(any("hook command runs" in r[1] for r in rows))
+        broken = doctor.checks(dict(cfg, cmd="no-such-python sapwood.py"))
+        self.assertTrue(any(r[0] == doctor.FAIL and "hook command failed" in r[1] for r in broken))
 
 
 class ImportTest(Env):
@@ -804,6 +909,7 @@ class InstallTest(Env):
         self.assertIn("sapwood hook session-start --harness claude-code", cmds)
         post = [g for g in data["hooks"]["PostToolUse"] if "mcp__" in g.get("matcher", "")][0]
         self.assertTrue(post["hooks"][0]["async"])
+        self.assertIn("hook prompt --harness claude-code", data["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"])
         self.assertTrue(c.load_config()["claude_native"])
         changes, _ = self.run_install(["claude-code"])
         self.assertEqual(changes, [])

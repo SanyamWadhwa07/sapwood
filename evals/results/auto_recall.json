@@ -1,0 +1,23 @@
+{
+  "questions": 41,
+  "right_note_injected": 22,
+  "wrong_note_only": 2,
+  "nothing_injected": 17,
+  "already_in_index": 3,
+  "by_kind": {
+    "keyword": {
+      "n": 20,
+      "right": 17,
+      "wrong_only": 0
+    },
+    "paraphrase": {
+      "n": 21,
+      "right": 5,
+      "wrong_only": 2
+    }
+  },
+  "unrelated_prompts": 20,
+  "unrelated_with_injection": 0,
+  "mean_chars_when_injected": 301,
+  "threshold": 12.0
+}
