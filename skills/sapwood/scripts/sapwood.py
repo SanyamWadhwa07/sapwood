@@ -534,6 +534,11 @@ def cmd_setup(args):
     install.run(merged, ["obsidian"] + (args.harness or []), apply=args.yes)
 
 
+def cmd_import(args):
+    import importer
+    importer.run(c.load_config(), apply=args.yes, replay=not args.no_history)
+
+
 def cmd_uninstall(args):
     import install
     install.run(c.load_config(), args.harness, apply=args.yes, remove=True)
@@ -597,6 +602,11 @@ def main(argv=None):
                    choices=["obsidian", "claude-code", "codex", "antigravity"])
     s.add_argument("--yes", action="store_true", help="apply after showing the changes")
     s.set_defaults(func=cmd_uninstall)
+
+    s = sub.add_parser("import", help="copy existing Claude Code memory into the vault and replay past use")
+    s.add_argument("--yes", action="store_true", help="write (otherwise only report what would happen)")
+    s.add_argument("--no-history", action="store_true", help="do not replay reads from past transcripts")
+    s.set_defaults(func=cmd_import)
 
     s = sub.add_parser("open", help="open a note in Obsidian (prints its path without the Obsidian CLI)")
     s.add_argument("name")

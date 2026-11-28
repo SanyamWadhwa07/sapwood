@@ -470,6 +470,69 @@ class ObsidianTest(Env):
             self.assertFalse(self.obsidian.open_note(self.cfg, "x"))
 
 
+class ImportTest(Env):
+    def setUp(self):
+        super().setUp()
+        import importer
+        self.importer = importer
+        self.claude = os.path.join(self.tmp, "claude")
+        self.proj = os.path.join(self.claude, "projects", "D--repo")
+        mem = os.path.join(self.proj, "memory")
+        os.makedirs(mem)
+        c.write_text(os.path.join(mem, "feedback_no_trailers.md"), NATIVE)
+        c.write_text(os.path.join(mem, "project_api.md"),
+                     "---\nname: project-api\ndescription: API rate limit is 60/min\nmetadata:\n  type: project\n---\n\n"
+                     "The API allows 60 requests a minute.\n")
+        c.write_text(os.path.join(mem, "MEMORY.md"), "- [x](feedback_no_trailers.md)\n")
+        other = os.path.join(self.claude, "projects", "E--later-project", "memory")  # sorts after D--repo; first copy wins
+        os.makedirs(other)
+        c.write_text(os.path.join(other, "feedback_copy.md"), NATIVE)
+        read = c.posix(os.path.join(mem, "project_api.md"))
+        lines = [{"type": "user", "cwd": os.path.join(self.tmp, "repo"), "timestamp": "2026-11-20T10:00:00Z",
+                  "message": {"content": "hi"}}]
+        for i, day in enumerate(("2026-11-20", "2026-11-25", "2026-11-26")):
+            lines.append({"type": "assistant", "timestamp": "%sT10:00:00Z" % day, "message": {"content": [
+                {"type": "tool_use", "id": "t%d" % i, "name": "Read", "input": {"file_path": read}}]}})
+        lines.append(dict(lines[-1]))
+        c.write_text(os.path.join(self.proj, "s1.jsonl"), "\n".join(json.dumps(x) for x in lines) + "\n")
+        self._env3 = mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": self.claude, "HOME": self.tmp,
+                                                  "USERPROFILE": self.tmp})
+        self._env3.start()
+
+    def tearDown(self):
+        self._env3.stop()
+        super().tearDown()
+
+    def run_import(self, apply):
+        with redirect_stdout(io.StringIO()):
+            return self.importer.run(self.cfg, apply=apply)
+
+    def test_dry_run_reports_and_writes_nothing(self):
+        res = self.run_import(False)
+        self.assertEqual((res["items"], res["dupes"], res["events"]), (2, 1, 3))
+        self.assertEqual(c.load_notes(self.L["notes"]), [])
+
+    def test_import_copies_with_keys_and_replays_history(self):
+        self.run_import(True)
+        notes = {n["stem"]: n for n in c.load_notes(self.L["notes"])}
+        self.assertEqual(sorted(notes), ["feedback_no_trailers", "project_api"])
+        api = notes["project_api"]
+        self.assertEqual(api["scope"], c.posix(os.path.join(self.tmp, "repo")))
+        self.assertEqual(api["meta"]["aliases"], ["project-api"])
+        self.assertIsNone(notes["feedback_no_trailers"]["scope"])
+        self.assertIn("**Why:** resume projects.", notes["feedback_no_trailers"]["text"])
+        events = c.read_uses()
+        self.assertEqual([(e["note"], e["ts"]) for e in events],
+                         [("project_api", "2026-11-%sT10:00:00Z" % d) for d in ("20", "25", "26")])
+        self.assertEqual(api["meta"]["uses"], "3")
+
+    def test_second_import_adds_nothing(self):
+        self.run_import(True)
+        res = self.run_import(True)
+        self.assertEqual((res["items"], res["events"]), (0, 0))
+        self.assertEqual(len(c.read_uses()), 3)
+
+
 GSD_SETTINGS = {
     "model": "opus",
     "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "node gsd-check-update.js"}]}],
