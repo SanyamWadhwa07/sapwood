@@ -26,7 +26,11 @@ connected agent once, and the others know it in their next session.
 5. **Memory tidies itself.** Notes in use stay hot and in the index. Unused ones cool to warm, cold and
    archive, and topic hubs keep related notes together. An hourly job keeps the vault current even when no
    agent is running. Nothing is deleted, and no model is called.
-6. **Untrusted notes wait for you.** A note an agent writes after reading a web page or an MCP tool is
+6. **Rules stay apart from notes.** A rule is something you said must hold, like "payments tests use
+   stripe-mock". Only you can make one, from your terminal, and every agent sees every rule at the start
+   of every session. Everything else is a note an agent wrote down, and the index tells agents to check
+   it against the code first.
+7. **Untrusted notes wait for you.** A note an agent writes after reading a web page or an MCP tool is
    held back until you approve it.
 
 ## Get started in five steps
@@ -79,6 +83,8 @@ many notes it would copy and copies them when you agree. Your originals stay whe
 You don't run anything. Work as usual:
 
 - **Teach it once.** "Remember: we deploy Monday to Thursday, never on Friday." The agent saves a note.
+  If every agent must follow it, make it a rule: `sapwood rule <name>`. `sapwood review` lists the notes
+  agents saved from what you told them, so you can promote them in one go.
 - **Use it anywhere.** Start a new session in Codex. It reads the same memory: a note saved lately is
   usually in its index from the first message, and the rest come up when it searches or when your
   prompt clearly matches one.
@@ -109,7 +115,8 @@ function sapwood { py -3 "$HOME\.sapwood\bin\sapwood.py" @args }
 |---|---|
 | check that everything works | `sapwood doctor` |
 | see notes waiting for you, then let one in | `sapwood review`, then `sapwood approve <name>` |
-| keep a note loaded in every session | `sapwood pin <name>` (undo: `sapwood unpin <name>`) |
+| make a note a rule every agent follows | `sapwood rule <name>` (undo: `sapwood unrule <name>`) |
+| keep a note's full text loaded in every session | `sapwood pin <name>` (undo: `sapwood unpin <name>`) |
 | look something up | `sapwood find "deploy days"`, then `sapwood get <name>` |
 | see how much is stored | `sapwood stats` |
 | connect Cursor, OpenCode, Claude Desktop or another MCP tool | `sapwood setup --harness mcp` prints the line to add |
@@ -164,7 +171,8 @@ without memory has not been run yet.
 
 | Tier | Rule | Loaded at session start |
 |---|---|---|
-| pinned | You pinned it with `sapwood pin` | Yes, in full |
+| pinned | You pinned it with `sapwood pin` (pinned notes are rules) | Yes, in full |
+| rule | You made it one with `sapwood rule`; never archived for disuse | One line, always |
 | hot | Score of 0.5 or more, highest first, while the index fits its budget | One line with a link |
 | warm | Score of 0.05 or more (one use about 30 days ago) | Counted under its topic |
 | cold | Everything else | No; found by search |

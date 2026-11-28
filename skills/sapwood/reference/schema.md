@@ -20,7 +20,7 @@
 ## Note format
 
 Frontmatter is a superset of Claude Code's auto memory format, so native memory files work as they
-are. Sapwood writes only `tier`, `trust`, `uses`, `last_used` and `flags`, `scope` on a project
+are. Sapwood writes only `tier`, `trust`, `uses`, `last_used`, `flags` and `rule`, `scope` on a project
 note an agent saves without one, and one kind of body edit: a `[[link]]` that uses another note's
 `name` or alias instead of its file name becomes `[[file|name]]`, because Obsidian resolves links by
 file name only. A note with no frontmatter gets a block for those keys. Every other line of a note is
@@ -34,6 +34,7 @@ type: memory
 kind: feedback          # user | feedback | project | reference
 tier: hot               # pinned | hot | warm | cold | archive   (written by Sapwood)
 trust: agent            # user | agent | quarantined             (written by Sapwood)
+rule: true              # only when you ran `sapwood.py rule` on this text   (written by Sapwood)
 topics: [git, open-source]
 scope: D:/caught        # optional: the project folder this applies to
 source: claude-code
@@ -63,6 +64,22 @@ decays by half every 7 days (`half_life_days`). A note's score is the sum:
 | archive | Superseded by another note, or no use for 180 days | No; `find --all` |
 
 Nothing is deleted. A cold note comes back to hot as soon as agents use it again.
+
+## Rules and notes
+
+A rule is something the user said must hold ("payments tests use stripe-mock"). A note is something an
+agent wrote down: a fact it found, or what it understood the user to say. Mixing the two lets an
+agent's guess act like an instruction, so they are kept apart:
+
+- Only `sapwood.py rule <name>` (or `pin`, since pinned notes are rules), run by the user in a
+  terminal, makes a rule. The approval holds a hash of the text: if the note changes, it stops being a
+  rule. An agent that sets `rule: true` itself is undone by the hooks and by maintenance.
+- `MEMORY.md` lists every rule in a `## Rules` section in every session, above the hot notes, and tells
+  agents that rules were set by the user and everything else is data to check against the code.
+- Rules are never archived for disuse. `get` labels each note as a rule, approved, or written by an
+  agent; `find` marks rules.
+- `review` lists notes agents saved from what the user told them (`kind: feedback` or `user`) as
+  candidates to promote.
 
 ## Trust
 

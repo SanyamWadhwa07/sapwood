@@ -62,7 +62,7 @@ counted without hooks, so tiers move only on `get` and `add`.
 ## Obsidian
 
 `<vault>/.obsidian/graph.json`: seven colour groups, scoped to Sapwood's folder and placed before
-any groups you already have: quarantined (pink), pinned (violet), hot (green), warm (orange), cold
+any groups you already have: quarantined (pink), rules and pinned notes (violet), hot (green), warm (orange), cold
 (blue), archive (grey), topic hubs (brown). The colours were picked to stay apart for colour-blind
 readers too, on dark and light themes. If Obsidian is open while setup writes this file, close
 and reopen the graph, or re-run setup after closing Obsidian, because the app may write its own copy

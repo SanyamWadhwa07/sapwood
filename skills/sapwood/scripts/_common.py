@@ -44,7 +44,7 @@ def cadence_seconds(value):
     return int(v[:-1]) * {"m": 60, "h": 3600, "d": 86400}[v[-1]]
 
 # Keys Sapwood writes. Everything else in a note's frontmatter is left byte for byte.
-OWNED = ("tier", "trust", "uses", "last_used", "flags")
+OWNED = ("tier", "trust", "uses", "last_used", "flags", "rule")
 
 SECRET = re.compile(
     r"(sk-(?:ant-)?[A-Za-z0-9_\-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
@@ -399,6 +399,7 @@ def load_note(path):
         "created": meta.get("created") or nested.get("modified"),
         "updated": meta.get("updated") or nested.get("modified"),
         "flags": _as_list(meta.get("flags")),
+        "rule": str(meta.get("rule") or "").lower() == "true",
     }
 
 

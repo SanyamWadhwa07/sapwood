@@ -423,6 +423,10 @@ def guard_writes(cfg, L, stems, session, cwd):
         if n["tier"] == "pinned" and not (ok and approved[stem].get("pinned")):
             upd["tier"] = "warm"
             entries.append("%s unpinned: an agent pinned it or changed it after you pinned it" % sapwood.note_ref(stem))
+        if n["rule"] and not (ok and approved[stem].get("rule")):
+            upd["rule"] = None
+            entries.append("%s is no longer a rule: an agent marked it or changed it after you made it one"
+                           % sapwood.note_ref(stem))
         if not n["scope"] and n["kind"] in ("project", "reference") and cwd:
             upd["scope"] = c.posix(os.path.abspath(cwd))
         if upd:

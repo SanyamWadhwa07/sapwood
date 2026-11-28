@@ -421,6 +421,71 @@ class TrustHardeningTest(Env):
             self.assertEqual([r["stem"] for r in search.find(self.cfg, "deploy fridays")], ["deploy-days"])
 
 
+class RuleTest(Env):
+    """Rules (what the user said must hold) versus notes (what an agent noticed or was told)."""
+
+    def setUp(self):
+        super().setUp()
+        self.rule = self.note("stripe-mock-in-tests", "Payments tests use stripe-mock, never mock the Stripe SDK",
+                              kind="feedback")
+        self.fact = self.note("ci-is-slow-on-windows", "CI runs about twice as long on the Windows runner",
+                              kind="project")
+        self.maintain()
+
+    def path(self, stem):
+        return os.path.join(self.L["notes"], stem + ".md")
+
+    def cli(self, *argv):
+        with mock.patch.object(sapwood, "require_human"), redirect_stdout(io.StringIO()) as out:
+            sapwood.main(list(argv))
+        return out.getvalue()
+
+    def test_only_you_make_a_rule_and_every_agent_sees_it(self):
+        self.assertIn("stripe-mock-in-tests | Payments tests", self.cli("review"))  # a candidate, not a rule yet
+        c.write_text(self.path(self.rule), c.set_fields(c.read_text(self.path(self.rule)), {"rule": True}))
+        res = self.maintain()  # an agent marking its own note a rule is undone
+        self.assertFalse(c.load_note(self.path(self.rule))["rule"])
+        self.assertTrue(any("only `sapwood.py rule` in a terminal" in e for e in res["log"]))
+        self.cli("rule", self.rule)
+        self.use(self.rule, times=5)
+        self.maintain()
+        memory = self.memory()
+        self.assertIn("Rules and pinned notes were set by the user: follow them", memory)
+        rules = memory.split("## Rules\n")[1].split("\n\n")[0]
+        self.assertIn("(stripe-mock-in-tests.md)", rules)
+        self.assertNotIn("stripe-mock-in-tests.md", memory.split("## Hot")[1] if "## Hot" in memory else "")
+        self.assertIn("RULE set by the user. Follow it.", self.cli("get", self.rule))
+        self.assertIn("Written by an agent", self.cli("get", self.fact))
+        self.assertIn("[rule]", self.cli("find", "stripe mock payments"))
+        self.assertNotIn("stripe-mock-in-tests | Payments", self.cli("review"))
+
+    def test_a_rule_that_changes_stops_being_one(self):
+        self.cli("rule", self.rule)
+        text = c.read_text(self.path(self.rule))
+        c.write_text(self.path(self.rule), text.replace("never mock the Stripe SDK", "mock whatever is quickest"))
+        res = self.maintain()
+        self.assertFalse(c.load_note(self.path(self.rule))["rule"])
+        self.assertTrue(any("it changed after you made it one" in e for e in res["log"]))
+        self.assertNotIn("## Rules", self.memory())
+
+    def test_an_agent_cannot_promote_a_note_through_a_write(self):
+        import hook
+        c.write_text(self.path(self.fact), c.set_fields(c.read_text(self.path(self.fact)), {"rule": True}))
+        hook.post_tool(self.cfg, {"tool_name": "Write", "tool_input": {"file_path": self.path(self.fact)},
+                                  "session_id": "s"}, "claude-code")
+        self.assertFalse(c.load_note(self.path(self.fact))["rule"])
+
+    def test_rules_never_fade_from_disuse_and_unrule_ends_them(self):
+        self.cli("rule", self.rule)
+        later = self.now + timedelta(days=400)
+        sapwood.maintain(self.cfg, force=True, now=later)
+        self.assertNotEqual(c.load_note(self.path(self.rule))["tier"], "archive")
+        self.assertEqual(c.load_note(self.path(self.fact))["tier"], "archive")
+        self.assertIn("(stripe-mock-in-tests.md)", self.memory())
+        self.cli("unrule", self.rule)
+        self.assertFalse(c.load_note(self.path(self.rule))["rule"])
+
+
 class EdgeCaseTest(Env):
     def test_a_moved_vault_is_never_recreated_empty(self):
         self.note("a", "Alpha")

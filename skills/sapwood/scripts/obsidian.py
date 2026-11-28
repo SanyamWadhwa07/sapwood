@@ -17,6 +17,7 @@ import _common as c
 # at least 3:1 contrast on a dark graph background and 2.5:1 on a light one.
 GROUPS = [
     ("[trust:quarantined]", 0xE2888A),
+    ("[rule:true]", 0x8952E7),  # rules you set share the pinned colour: pinned notes are rules too
     ("[tier:pinned]", 0x8952E7),
     ("[tier:hot]", 0x1C7B00),
     ("[tier:warm]", 0xF28401),
@@ -83,6 +84,9 @@ def base_text(cfg):
     lines += ["  - type: table", "    name: Loaded now", "    filters:", "      or:",
               "        - 'tier == \"pinned\"'", "        - 'tier == \"hot\"'", "    order:"]
     lines += ["      - %s" % col for col in cols]
+    lines += ["  - type: table", "    name: Rules", "    filters:", "      and:",
+              "        - 'rule == true'", "    order:"]
+    lines += ["      - %s" % col for col in ("file.name", "note.description", "note.tier", "note.uses")]
     lines += ["  - type: table", "    name: All memory", "    groupBy:", "      property: note.tier",
               "      direction: ASC", "    order:"]
     lines += ["      - %s" % col for col in cols]

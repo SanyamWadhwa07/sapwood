@@ -51,6 +51,8 @@
          "acceptedAnswer": {"@type": "Answer", "text": "No. Notes, the index and the usage log stay on your machine. Only consolidation, which is off unless you turn it on, sends candidate notes to the model you choose."}},
         {"@type": "Question", "name": "How many tokens does it use?",
          "acceptedAnswer": {"@type": "Answer", "text": "About 600 tokens for the index at the start of a session. Tidying memory makes no model calls, and the prompt hook adds about 75 tokens only when a prompt clearly matches a note."}},
+        {"@type": "Question", "name": "Does Sapwood tell rules apart from things an agent noticed?",
+         "acceptedAnswer": {"@type": "Answer", "text": "Yes. A rule is something you said must hold, and only you can make one, from your terminal. Every agent sees every rule at the start of every session, and a rule stops being one if its text changes. Everything else is a note an agent wrote down, and the index tells agents to check it against the code before acting."}},
         {"@type": "Question", "name": "What if a web page tries to plant instructions in memory?",
          "acceptedAnswer": {"@type": "Answer", "text": "A note an agent saves after reading a web page or an MCP tool is held back from every session until you approve it from your own terminal."}},
         {"@type": "Question", "name": "Do I need Obsidian?",
@@ -190,7 +192,8 @@
   <div class="facts days">
     <div><h3>Teach it once</h3>
       <p class="say">"Remember: we deploy Monday to Thursday, never on Friday."</p>
-      <p>The agent saves a note to your vault.</p></div>
+      <p>The agent saves a note to your vault. If every agent must follow it, <code>sapwood rule &lt;name&gt;</code>
+        makes it a rule.</p></div>
     <div><h3>Use it anywhere</h3>
       <p>Start a new session in Codex. A note saved lately is usually in its index from the first message, and the
         rest come up when it searches or when your prompt clearly matches one.</p></div>
@@ -312,6 +315,10 @@
     <details><summary>How many tokens does it use?</summary>
       <p>About 600 tokens for the index at the start of a session. Tidying memory makes no model calls, and the prompt
         hook adds about 75 tokens only when a prompt clearly matches a note.</p></details>
+    <details><summary>Does Sapwood tell rules apart from things an agent noticed?</summary>
+      <p>Yes. A rule is something you said must hold, and only you can make one, from your terminal. Every agent sees
+        every rule at the start of every session, and a rule stops being one if its text changes. Everything else is
+        a note an agent wrote down, and the index tells agents to check it against the code before acting.</p></details>
     <details><summary>What if a web page tries to plant instructions in memory?</summary>
       <p>A note an agent saves after reading a web page or an MCP tool is held back from every session until you
         approve it from your own terminal.</p></details>
