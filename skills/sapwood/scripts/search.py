@@ -125,6 +125,8 @@ def bm25_rank(query, notes, tiers, limit, include_archive, k1=1.2, b=0.75):
 
 def model():
     global _MODEL
+    if os.environ.get("SAPWOOD_EMBEDDINGS") == "0":
+        return None
     if _MODEL is None:
         try:
             from model2vec import StaticModel
@@ -147,9 +149,9 @@ def update_vectors(notes):
     path = vectors_path()
     old = {}
     if os.path.isfile(path):
-        data = np.load(path, allow_pickle=False)
-        for s, h, v in zip(data["stems"], data["hashes"], data["vectors"]):
-            old[str(s)] = (str(h), v)
+        with np.load(path, allow_pickle=False) as data:  # closes the file, or Windows can't replace it below
+            for s, h, v in zip(data["stems"], data["hashes"], data["vectors"]):
+                old[str(s)] = (str(h), v.copy())
     stems, hashes, vecs, todo = [], [], [], []
     for n in notes:
         h = content_hash(_note_text(n))
@@ -179,12 +181,13 @@ def search_vectors(query, limit):
     if m is None or not os.path.isfile(vectors_path()):
         return None
     import numpy as np
-    data = np.load(vectors_path(), allow_pickle=False)
+    with np.load(vectors_path(), allow_pickle=False) as data:
+        stems, vectors = data["stems"], data["vectors"]
     q = m.encode([query])[0].astype("float32")
     q /= np.linalg.norm(q) + 1e-9
-    sims = data["vectors"] @ q
+    sims = vectors @ q
     order = np.argsort(-sims)[: limit * 4]
-    return [(str(data["stems"][i]), float(sims[i])) for i in order]
+    return [(str(stems[i]), float(sims[i])) for i in order]
 
 
 def fuse(keyword, semantic, by_stem, limit):

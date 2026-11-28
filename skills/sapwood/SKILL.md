@@ -28,7 +28,7 @@ and do not guess any answer:
 
 1. **Where:** a new vault just for memory (a full path on the drive they choose, for example
    `D:\Agent Memory`), or an existing vault plus a folder inside it (default `Sapwood`).
-2. **How often to tidy:** `session`, `hourly` or `daily`. This is the maintenance pass with no
+2. **How often to tidy:** `session`, `hourly`, `daily`, or an interval such as `8h`. This is the maintenance pass with no
    model calls, so it costs no tokens either way.
 3. **Pack (new vault only):** a theme plus community plugins, picked from `coder`, `forest`, `paper`,
    `bare` or `none`; or their own `--theme` and `--plugins`. Setup prints what each pack contains.

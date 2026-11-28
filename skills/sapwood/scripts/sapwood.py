@@ -49,7 +49,7 @@ def due(cfg, state, now):
     last = c.parse_time(state.get("last_maintain"))
     if last is None:
         return True
-    return (now - last).total_seconds() >= c.CADENCE_SECONDS.get(cfg["cadence"], 86400)
+    return (now - last).total_seconds() >= c.cadence_seconds(cfg["cadence"])
 
 
 def unique_stem(notes_dir, name):
@@ -538,12 +538,23 @@ def install_scripts():
 SETUP_QUESTIONS = """Ask the user, in one message:
   1. Where: a new vault for memory (give a full path, e.g. D:\\Agent Memory) or an existing vault
      and a folder inside it. Vaults Obsidian knows about: {vaults}
-  2. How often to tidy memory: session, hourly or daily (no model calls either way).
+  2. How often to tidy memory: session, hourly, daily, or an interval like 8h (no model calls either way).
   3. For a new vault, a pack (theme plus plugins):
 {packs}
   4. Which agent tools to connect: claude-code, codex, antigravity (others get an AGENTS.md block).
 Then run: sapwood.py setup --vault "<path>" --cadence <c> [--pack <p>] --harness <tool> ...
 It prints what it would do; after the user agrees, run it again with --yes."""
+
+
+def cadence_arg(value):
+    try:
+        return c.parse_cadence(value)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e))
+
+
+def cadence_text(cadence):
+    return {"session": "every session", "hourly": "hourly", "daily": "daily"}.get(cadence, "every " + cadence)
 
 
 def open_in_obsidian(uri):
@@ -592,7 +603,7 @@ def cmd_setup(args):
                 "version": c.VERSION})
     L = c.layout(cfg)
     print("sapwood: memory in %s (%s), tidied %s." % (
-        L["base"], "new vault" if new_vault else "existing vault", "every session" if cadence == "session" else cadence))
+        L["base"], "new vault" if new_vault else "existing vault", cadence_text(cadence)))
     if new_vault:
         print("sapwood: theme %s; plugins %s (from GitHub releases)." % (
             starter.THEMES[theme][0] if theme else "Obsidian default",
@@ -638,7 +649,7 @@ def main(argv=None):
     s = sub.add_parser("setup", help="create or choose the vault, set the cadence, connect agent tools")
     s.add_argument("--vault", help="a new folder (created as a vault) or an existing Obsidian vault")
     s.add_argument("--folder", help='folder inside an existing vault (default "Sapwood"); a new vault uses its root')
-    s.add_argument("--cadence", choices=sorted(c.CADENCE_SECONDS))
+    s.add_argument("--cadence", type=cadence_arg, help="session, hourly, daily, or an interval like 8h")
     s.add_argument("--pack", help="for a new vault: coder, forest, paper, bare or none")
     s.add_argument("--theme", help="override the pack's theme (or none)")
     s.add_argument("--plugins", help="override the pack's plugins, comma-separated (or none)")

@@ -71,7 +71,7 @@ Nothing is deleted. A cold note comes back to hot as soon as agents use it again
 
 ## Maintenance
 
-`maintain` runs at session start when the cadence has elapsed (`session`, `hourly`, `daily`), under a
+`maintain` runs at session start when the cadence has elapsed (`session`, `hourly`, `daily`, or an interval such as `8h`), under a
 lock so agents running at once do not collide. It turns lines added to `MEMORY.md` by hand or by an
 agent into notes, rescans changed notes, rescores, rewrites changed tiers, regenerates `MEMORY.md`
 and the hubs, rebuilds the search index, and prunes access events older than 180 days (their counts

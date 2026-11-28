@@ -40,7 +40,8 @@ class Env(unittest.TestCase):
         self.home = os.path.join(self.tmp, "home")
         self.vault = os.path.join(self.tmp, "vault")
         os.makedirs(os.path.join(self.vault, ".obsidian"))
-        self._env = mock.patch.dict(os.environ, {"SAPWOOD_HOME": self.home, "SAPWOOD_HARNESS": "test"})
+        self._env = mock.patch.dict(os.environ, {"SAPWOOD_HOME": self.home, "SAPWOOD_HARNESS": "test",
+                                                 "SAPWOOD_EMBEDDINGS": "0"})
         self._env.start()
         c.save_json(c.config_path(), {"vault": self.vault, "folder": "Sapwood", "cadence": "session",
                                       "cmd": "sapwood"})
@@ -210,6 +211,18 @@ class TieringTest(Env):
         self.assertIsNone(sapwood.maintain(cfg, now=self.now + timedelta(hours=2)))
         self.assertIsNotNone(sapwood.maintain(cfg, now=self.now + timedelta(hours=25)))
 
+    def test_interval_cadence(self):
+        self.assertEqual(c.parse_cadence("8 hrs"), "8h")
+        self.assertEqual(c.cadence_seconds("8h"), 8 * 3600)
+        self.assertEqual(c.parse_cadence("Hourly"), "hourly")
+        for bad in ("0h", "often", "8 weeks"):
+            with self.assertRaises(ValueError):
+                c.parse_cadence(bad)
+        cfg = dict(self.cfg, cadence="8h")
+        self.assertIsNotNone(sapwood.maintain(cfg, now=self.now))
+        self.assertIsNone(sapwood.maintain(cfg, now=self.now + timedelta(hours=7)))
+        self.assertIsNotNone(sapwood.maintain(cfg, now=self.now + timedelta(hours=8, minutes=1)))
+
     def test_topic_hubs(self):
         a = self.note("a", "Alpha", topics=["git"])
         self.note("b", "Beta", topics=["git", "ci"])
@@ -302,6 +315,29 @@ class SearchTest(Env):
         self.assertNotIn("archived-auth", [r["stem"] for r in res])
         self.assertIn("archived-auth", [r["stem"] for r in search.find(self.cfg, "recovery", include_archive=True,
                                                                        mode="keyword")])
+
+    @unittest.skipUnless(__import__("importlib").util.find_spec("numpy"), "numpy not installed")
+    def test_hybrid_recall_finds_a_paraphrase(self):
+        import numpy as np
+
+        class FakeModel:  # "login" and "recover" share a direction; nothing else does
+            def encode(self, texts):
+                out = []
+                for t in texts:
+                    t = t.lower()
+                    out.append([1.0 if ("recover" in t or "login" in t or "locked out" in t) else 0.0,
+                                1.0 if "deploy" in t else 0.0, 0.1])
+                return np.array(out, dtype="float32")
+
+        with mock.patch.object(search, "model", return_value=FakeModel()):
+            search.build_index(c.load_notes(self.L["notes"]), {})
+            keyword = search.find(self.cfg, "locked out", mode="keyword")
+            hybrid = search.find(self.cfg, "locked out")
+        self.assertEqual(keyword, [])
+        self.assertIn(hybrid[0]["stem"], ("password-reset", "login-v2"))
+        self.assertTrue(os.path.isfile(search.vectors_path()))
+        with mock.patch.object(search, "model", return_value=FakeModel()):
+            search.build_index(c.load_notes(self.L["notes"]), {})  # replacing the cache works on Windows
 
     def test_fallback_bm25_agrees(self):
         notes = c.load_notes(self.L["notes"])
@@ -615,7 +651,8 @@ class SetupTest(unittest.TestCase):
         self.vault = os.path.join(self.tmp, "Agent Memory")
         self._env = mock.patch.dict(os.environ, {"SAPWOOD_HOME": os.path.join(self.tmp, "home"), "HOME": self.user,
                                                  "USERPROFILE": self.user, "APPDATA": self.user,
-                                                 "CLAUDE_CONFIG_DIR": os.path.join(self.user, ".claude")})
+                                                 "CLAUDE_CONFIG_DIR": os.path.join(self.user, ".claude"),
+                                                 "SAPWOOD_EMBEDDINGS": "0"})
         self._env.start()
         import starter
         self._fetch = mock.patch.object(starter, "release_file", fake_release)

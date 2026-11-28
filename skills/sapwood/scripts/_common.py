@@ -23,6 +23,25 @@ DEFAULTS = {
     "archive_after_days": 180,
 }
 CADENCE_SECONDS = {"session": 0, "hourly": 3600, "daily": 86400}
+CADENCE_RE = re.compile(r"^\s*(\d+)\s*(m|min|mins|minutes?|h|hr|hrs|hours?|d|days?)\s*$", re.I)
+
+
+def parse_cadence(value):
+    """session, hourly, daily, or an interval such as 8h, 30m, 2d. Returns the canonical form."""
+    v = str(value).strip().lower()
+    if v in CADENCE_SECONDS:
+        return v
+    m = CADENCE_RE.match(v)
+    if not m or int(m.group(1)) == 0:
+        raise ValueError("cadence must be session, hourly, daily, or an interval like 8h, 30m, 2d")
+    return "%d%s" % (int(m.group(1)), m.group(2)[0].lower())
+
+
+def cadence_seconds(value):
+    v = parse_cadence(value)
+    if v in CADENCE_SECONDS:
+        return CADENCE_SECONDS[v]
+    return int(v[:-1]) * {"m": 60, "h": 3600, "d": 86400}[v[-1]]
 
 # Keys Sapwood writes. Everything else in a note's frontmatter is left byte for byte.
 OWNED = ("tier", "trust", "uses", "last_used", "flags")
