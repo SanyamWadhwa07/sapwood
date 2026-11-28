@@ -17,14 +17,20 @@ LINK_RE = re.compile(r"\]\(<?([^)>]+?\.md)>?\)")
 BAD_FILENAME = re.compile(r'[\\/:*?"<>|#^\[\]]+')
 
 
+SAME_USE_SECONDS = 10  # a command and the hook watching it may both log one use
+
+
 def score_notes(events, now, half_life):
     """Decayed use score per note (sum of weight * 0.5 ** (age / half_life)), use counts, last use."""
-    scores, counts, last = {}, {}, {}
-    for ev in events:
-        t = parse_time(ev.get("ts"))
-        if t is None:
-            continue
+    scores, counts, last, seen = {}, {}, {}, {}
+    timed = [(parse_time(ev.get("ts")), ev) for ev in events]
+    for t, ev in sorted(((t, ev) for t, ev in timed if t is not None), key=lambda p: p[0]):
         stem = ev["note"]
+        kind = "find" if ev.get("op") == "find" else "use"
+        prev = seen.get((stem, kind))
+        if prev is not None and (t - prev).total_seconds() < SAME_USE_SECONDS:
+            continue
+        seen[(stem, kind)] = t
         age_days = max(0.0, (now - t).total_seconds() / 86400.0)
         w = WEIGHTS.get(ev.get("op"), 0.5)
         scores[stem] = scores.get(stem, 0.0) + w * 0.5 ** (age_days / half_life)

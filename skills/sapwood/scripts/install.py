@@ -266,6 +266,10 @@ def run(cfg, harnesses, apply=False, remove=False):
     if not remove:
         if "codex" in harnesses:
             print("sapwood: Codex runs new hooks only after you review and trust them once in Codex.")
+            roots = [c.posix(c.layout(cfg)["base"]), c.posix(c.home())]
+            print("sapwood: Codex's sandbox blocks writes outside the workspace, so saving a memory asks for approval. "
+                  "To allow it, add to ~/.codex/config.toml yourself:\n  [sandbox_workspace_write]\n"
+                  "  writable_roots = [%s]" % ", ".join('"%s"' % r for r in roots))
         if "claude-code" in harnesses:
             print("sapwood: to skip permission prompts for memory commands, you can allow: Bash(%s *)" % cfg["cmd"])
     return changes

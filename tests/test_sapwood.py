@@ -58,8 +58,8 @@ class Env(unittest.TestCase):
         return sapwood.create_note(self.L["notes"], name, description, body or description, **kw)
 
     def use(self, stem, days_ago=0.0, times=1, op="get"):
-        for _ in range(times):
-            c.log_use(stem, op, when=self.now - timedelta(days=days_ago))
+        for i in range(times):  # a minute apart: uses within seconds of each other count once
+            c.log_use(stem, op, when=self.now - timedelta(days=days_ago, minutes=i))
 
     def maintain(self, **kw):
         return sapwood.maintain(self.cfg, force=True, now=self.now, **kw)
@@ -130,7 +130,15 @@ class TieringTest(Env):
         self.use(a, days_ago=60, times=5)
         self.maintain()
         self.assertEqual(self.tier(a), "cold")
-        self.assertAlmostEqual(tiering.score_notes(c.read_uses(), self.now, 7)[0][a], 5 * 0.5 ** (60 / 7), places=6)
+        self.assertAlmostEqual(tiering.score_notes(c.read_uses(), self.now, 7)[0][a], 5 * 0.5 ** (60 / 7), places=4)
+
+    def test_repeated_logs_of_one_use_count_once(self):
+        a = self.note("burst", "Logged by the command and the hook")
+        for _ in range(3):
+            c.log_use(a, "get", when=self.now)
+        c.log_use(a, "read", when=self.now + timedelta(seconds=5))
+        c.log_use(a, "get", when=self.now + timedelta(seconds=30))
+        self.assertEqual(tiering.score_notes(c.read_uses(), self.now + timedelta(seconds=30), 7)[1][a], 2)
 
     def test_warm_band(self):
         a = self.note("lukewarm", "Opened once three weeks ago")
@@ -457,6 +465,24 @@ class HookTest(Env):
         note = c.load_note(self.path(b))
         self.assertEqual(note["trust"], "agent")
         self.assertEqual(note["scope"], c.posix(self.tmp))
+
+    def test_sandboxed_get_and_find_are_logged_by_the_hook_once(self):
+        b = self.note("fresh", "Never used before")
+        cmd = "C:/Python313/python.exe C:/Users/ASUS/.sapwood/bin/sapwood.py get %s" % b
+        self.hook.post_tool(self.cfg, {"tool_name": "Bash", "tool_input": {"command": cmd}, "session_id": "s"}, "codex")
+        c.log_use(b, "get", harness="cli")  # the command's own log, when the sandbox allowed it
+        find = 'python sapwood.py find "deploy"'
+        out = {"stdout": "%s | hot | We deploy on Fridays\nother | cold | x\n" % self.a}
+        self.hook.post_tool(self.cfg, {"tool_name": "Bash", "tool_input": {"command": find},
+                                       "tool_response": out, "session_id": "s"}, "claude-code")
+        ops = [(e["note"], e["op"]) for e in c.read_uses()[-4:]]
+        self.assertEqual(ops, [(b, "get"), (b, "get"), (self.a, "find"), ("other", "find")])
+        counts = tiering.score_notes(c.read_uses(), c.now_utc(), 7)[1]
+        self.assertEqual(counts[b], 1)  # logged twice, counted once
+
+    def test_logging_survives_a_read_only_sandbox(self):
+        with mock.patch("builtins.open", side_effect=PermissionError("sandbox")):
+            c.log_use("x", "get")
 
     def test_run_never_raises(self):
         with mock.patch.object(sys, "stdin", io.StringIO("{not json")):

@@ -24,6 +24,8 @@ EXTERNAL_PREFIXES = ("mcp__", "mcp_", "browser_")
 SHELL_WRITE = re.compile(r"(?i)(>|\bset-content\b|\badd-content\b|\bout-file\b|\btee\b|\bsed\s+-i\b|\bcp\b|\bmv\b"
                          r"|\bcopy-item\b|\bmove-item\b|\bnew-item\b|\bremove-item\b|\brm\b)")
 ADD_NAME = re.compile(r"""sapwood\.py["']?\s+add\b.*?--name\s+(?:"([^"]+)"|'([^']+)'|(\S+))""", re.S)
+GET_NAMES = re.compile(r"""sapwood\.py["']?\s+get\s+([^|;&\n'"]+)""")
+FIND_ROW = re.compile(r"^([^\s|]+) \| (?:pinned|hot|warm|cold|archive)\b", re.M)
 SESSION_DAYS = 7
 
 
@@ -184,6 +186,15 @@ def post_tool(cfg, payload, harness):
     if command:
         for m in ADD_NAME.finditer(command):
             added.append(c.slugify(next(g for g in m.groups() if g)))
+        # The command logs its own use, but a sandbox may stop it writing; log from here too (scoring dedupes).
+        names = [n for m in GET_NAMES.finditer(command) for n in m.group(1).split()]
+        if names:
+            c.log_use(names, "get", harness=harness, session=session)
+        if re.search(r"sapwood\.py[\"']?\s+find\b", command):
+            output = " ".join(_strings(payload.get("tool_response") or payload.get("toolResult") or {}))
+            hits = FIND_ROW.findall(output)
+            if hits:
+                c.log_use(hits, "find", harness=harness, session=session)
     if not stems and not added:
         return
     if tool in WRITE_TOOLS or (command and SHELL_WRITE.search(command)):

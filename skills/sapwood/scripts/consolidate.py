@@ -26,6 +26,7 @@ DEFAULTS = {"backend": None, "max_input_tokens": 8000, "timeout": 300, "model": 
             "base_url": "https://api.groq.com/openai/v1", "api_key_env": "GROQ_API_KEY",
             "openai_model": "llama-3.3-70b-versatile"}
 BODY_CHARS = 600
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # the nightly task runs without a console
 SHINGLE = 3
 DUP_THRESHOLD = 0.5
 
@@ -138,7 +139,7 @@ def call_claude(prompt, s):
     if s["model"]:
         cmd += ["--model", s["model"]]
     out = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8",
-                         timeout=s["timeout"], env=env)
+                         timeout=s["timeout"], env=env, creationflags=NO_WINDOW)
     data = json.loads(out.stdout)
     u = data.get("usage") or {}
     tin = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
@@ -154,7 +155,7 @@ def call_codex(prompt, s):
         if s["model"]:
             cmd += ["-m", s["model"]]
         out = subprocess.run(cmd + ["-"], input=prompt, capture_output=True, text=True, encoding="utf-8",
-                             timeout=s["timeout"], env=env)
+                             timeout=s["timeout"], env=env, creationflags=NO_WINDOW)
         tin = tout = 0
         for line in out.stdout.splitlines():
             for m in re.finditer(r'"(input_tokens|output_tokens)"\s*:\s*(\d+)', line):

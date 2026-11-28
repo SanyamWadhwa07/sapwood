@@ -30,15 +30,18 @@ def harness():
 
 
 def default_cmd(bin_dir):
+    """The command agents and hooks run. Hooks may run in Git Bash, PowerShell or cmd, and Git Bash often
+    has no `python` on PATH, so use this interpreter's absolute path; quoting it would break PowerShell,
+    so fall back to the py launcher when that path has spaces."""
     script = c.posix(os.path.join(bin_dir, "sapwood.py"))
     if " " in script:
         script = '"%s"' % script
-    for exe in ("python", "python3"):
-        if shutil.which(exe):
-            return "%s %s" % (exe, script)
+    exe = c.posix(sys.executable)
+    if " " not in exe:
+        return "%s %s" % (exe, script)
     if shutil.which("py"):
         return "py -3 %s" % script
-    return '"%s" %s' % (c.posix(sys.executable), script)
+    return '"%s" %s' % (exe, script)
 
 
 def command_text(cfg):
@@ -447,11 +450,13 @@ def cmd_schedule(args):
         h, m = args.at.split(":")
         print("Add this line with `crontab -e`:\n%s %s * * * %s %s consolidate" % (int(m), int(h), sys.executable, script))
         return
+    windowless = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")  # no console flash at night
+    exe = windowless if os.path.isfile(windowless) else sys.executable
     if args.remove:
         cmd = ["schtasks", "/Delete", "/TN", task, "/F"]
     else:
         cmd = ["schtasks", "/Create", "/SC", "DAILY", "/TN", task, "/ST", args.at, "/F",
-               "/TR", '"%s" "%s" consolidate' % (sys.executable, script)]
+               "/TR", '"%s" "%s" consolidate' % (exe, script)]
     print("sapwood: will run: " + " ".join(cmd))
     if not args.yes:
         print("sapwood: nothing changed. Re-run with --yes to %s the scheduled task."

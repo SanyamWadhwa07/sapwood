@@ -422,9 +422,12 @@ def log_use(stems, op, harness=None, session=None, when=None):
         if session:
             ev["session"] = session
         lines.append(json.dumps(ev, ensure_ascii=False))
-    os.makedirs(home(), exist_ok=True)
-    with open(access_log_path(), "a", encoding="utf-8") as fh:
-        fh.write("\n".join(lines) + "\n")
+    try:
+        os.makedirs(home(), exist_ok=True)
+        with open(access_log_path(), "a", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+    except OSError:
+        pass  # a sandboxed agent (e.g. Codex read-only) can't write here; its hooks log the use instead
 
 
 def read_uses(path=None):
