@@ -1,0 +1,78 @@
+# Notes, tiers and scoring
+
+## Where things live
+
+| Path | What |
+|---|---|
+| `<vault>/<folder>/notes/<name>.md` | One memory per file. The folder Claude Code's auto memory writes to after setup. |
+| `<vault>/<folder>/notes/MEMORY.md` | The index every agent reads at session start. Generated; at most 6,000 characters and 190 lines. |
+| `<vault>/<folder>/topics/<topic>.md` | One hub per topic, linking its notes. Generated. |
+| `<vault>/<folder>/Sapwood Log.md` | Tier changes, quarantines and approvals, newest first. |
+| `<vault>/<folder>/Sapwood Inbox.md` | Consolidation proposals, as checkboxes. |
+| `<vault>/<folder>/Sapwood.base` | Obsidian Bases dashboard: Loaded now, All memory, Waiting for review. |
+| `~/.sapwood/config.json` | Vault, folder, cadence, the command agents call, what is installed where. |
+| `~/.sapwood/access.jsonl` | Append-only log of reads, writes and search hits. |
+| `~/.sapwood/state.json`, `index.sqlite`, `vectors.npz` | Maintenance state, the search index, the optional embedding cache. |
+| `~/.sapwood/bin/` | The installed scripts, so hooks have a stable path. |
+| `~/.sapwood/backups/` | Every config file before setup or uninstall changed it. |
+
+## Note format
+
+Frontmatter is a superset of Claude Code's auto memory format, so native memory files work as they
+are. Sapwood writes only `tier`, `trust`, `uses`, `last_used` and `flags`; every other line of a
+note is left byte for byte.
+
+```yaml
+---
+name: no-ai-in-commits
+description: No AI co-author trailers in commits on the user's own repos
+type: memory
+kind: feedback          # user | feedback | project | reference
+tier: hot               # pinned | hot | warm | cold | archive   (written by Sapwood)
+trust: agent            # user | agent | quarantined             (written by Sapwood)
+topics: [git, open-source]
+scope: D:/caught        # optional: the project folder this applies to
+source: claude-code
+created: 2026-11-26
+updated: 2026-11-26
+uses: 4                 # written by Sapwood
+last_used: 2026-11-28   # written by Sapwood
+supersedes: [old-note]  # optional
+---
+```
+
+Native files keep `metadata.type`; Sapwood reads it as `kind`.
+
+## Scoring
+
+Every read, write and `get` of a note counts 1.0; appearing in `find` results counts 0.2. Each event
+decays by half every 7 days (`half_life_days`). A note's score is the sum:
+
+    score = Σ weight × 0.5 ^ (age_in_days / 7)
+
+| Tier | Rule | In `MEMORY.md` |
+|---|---|---|
+| pinned | Pinned by the user with `sapwood.py pin` | Full text (first 400 characters) |
+| hot | Score ≥ 0.5, ranked by score, added while the index stays under budget (at most 40) | One line with a link |
+| warm | Score ≥ 0.05 (one use about 30 days ago) | Counted under its topic |
+| cold | Everything else | No; found by search |
+| archive | Superseded by another note, or no use for 180 days | No; `find --all` |
+
+Nothing is deleted. A cold note comes back to hot as soon as agents use it again.
+
+## Trust
+
+- `agent`: written by an agent in a session that read no web or MCP content.
+- `quarantined`: tripped the secret scan or the injection scan, or was written in a session that used
+  a web, browser or MCP tool. Never in `MEMORY.md` or any injected context; `get` prints a warning.
+- `user`: approved or pinned with `sapwood.py approve` / `pin`, which refuse to run without a terminal.
+  A note that claims `trust: user` or `tier: pinned` without that approval is reset at the next
+  maintenance, and the hooks reset it immediately when an agent writes it.
+
+## Maintenance
+
+`maintain` runs at session start when the cadence has elapsed (`session`, `hourly`, `daily`), under a
+lock so agents running at once do not collide. It turns lines added to `MEMORY.md` by hand or by an
+agent into notes, rescans changed notes, rescores, rewrites changed tiers, regenerates `MEMORY.md`
+and the hubs, rebuilds the search index, and prunes access events older than 180 days (their counts
+are kept). It makes no model calls.

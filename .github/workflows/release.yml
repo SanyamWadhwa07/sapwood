@@ -1,0 +1,28 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Test before releasing
+        run: python -m unittest discover -s tests
+      - name: Package the skill
+        run: |
+          cd skills
+          zip -r ../sapwood-skill.zip sapwood -x "*/__pycache__/*" "*.pyc"
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: sapwood-skill.zip
+          generate_release_notes: true

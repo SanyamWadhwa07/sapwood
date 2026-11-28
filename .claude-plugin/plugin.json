@@ -1,0 +1,13 @@
+{
+  "name": "sapwood",
+  "version": "0.1.0",
+  "description": "Long-term memory shared by all your coding agents, kept as notes in your Obsidian vault and tiered by use.",
+  "author": {
+    "name": "Sanyam Wadhwa",
+    "url": "https://github.com/SanyamWadhwa07"
+  },
+  "homepage": "https://github.com/SanyamWadhwa07/sapwood",
+  "repository": "https://github.com/SanyamWadhwa07/sapwood",
+  "license": "MIT",
+  "keywords": ["memory", "obsidian", "agents", "context", "codex", "antigravity"]
+}

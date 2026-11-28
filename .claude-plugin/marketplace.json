@@ -1,0 +1,17 @@
+{
+  "name": "sapwood",
+  "metadata": {
+    "description": "Long-term memory shared by all your coding agents, kept in your Obsidian vault."
+  },
+  "owner": {
+    "name": "Sanyam Wadhwa",
+    "url": "https://github.com/SanyamWadhwa07"
+  },
+  "plugins": [
+    {
+      "name": "sapwood",
+      "source": "./",
+      "description": "Long-term memory shared by all your coding agents, kept as notes in your Obsidian vault and tiered by use."
+    }
+  ]
+}
