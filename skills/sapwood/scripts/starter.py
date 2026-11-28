@@ -66,8 +66,8 @@ This vault is the long-term memory your coding agents share. Agents read and wri
 - `Sapwood Log.md` records every tier change, quarantine and approval.
 - `Sapwood Inbox.md` holds consolidation proposals, if you turned consolidation on.
 
-In the graph view, amber notes are pinned, green are hot, teal are warm, slate blue are cold, grey
-are archived, red are waiting for your review, and brown nodes are topic hubs.
+In the graph view, violet notes are pinned, green are hot, orange are warm, blue are cold, grey are
+archived, pink are waiting for your review, and brown nodes are topic hubs.
 """
 
 

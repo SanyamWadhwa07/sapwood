@@ -52,10 +52,21 @@ def command_text(cfg):
 
 
 def due(cfg, state, now):
+    """The cadence has elapsed, or a note changed since the last pass: a note one agent saves should be
+    in every other agent's index at its next session start, not hours later."""
     last = c.parse_time(state.get("last_maintain"))
     if last is None:
         return True
-    return (now - last).total_seconds() >= c.cadence_seconds(cfg["cadence"])
+    if (now - last).total_seconds() >= c.cadence_seconds(cfg["cadence"]):
+        return True
+    return notes_mtime(c.layout(cfg)["notes"]) > state.get("notes_mtime", 0.0)
+
+
+def notes_mtime(notes_dir):
+    try:
+        return max((e.stat().st_mtime for e in os.scandir(notes_dir) if e.name.endswith(".md")), default=0.0)
+    except OSError:
+        return 0.0
 
 
 def unique_stem(notes_dir, name):
@@ -183,54 +194,90 @@ def _maintain(cfg, state, now):
     os.makedirs(L["topics"], exist_ok=True)
     entries = []
 
+    held = c.records("held")
     try:
         mem_text = c.read_text(L["memory_md"])
     except FileNotFoundError:
         mem_text = None
+    mem_held = held.pop("MEMORY.md", None) is not None  # lines added in a session that read web or MCP content
     for line in tiering.absorb(mem_text, state.get("memory_md"), L["notes"]):
-        stem = create_note(L["notes"], line[:60], line, line, source="memory-md")
+        stem = create_note(L["notes"], line[:60], line, line, source="memory-md",
+                           trust="quarantined" if mem_held else "agent", flags=["external"] if mem_held else None)
+        if mem_held:
+            c.set_record("held", stem, {"reasons": ["external"]})
+            held[stem] = {"reasons": ["external"]}
         c.log_use(stem, "add", harness="memory-md", when=now)
         entries.append("%s created from a line added to MEMORY.md" % note_ref(stem))
+    c.clear_record("held", "MEMORY.md")
 
     notes = c.load_notes(L["notes"])
+    approved = c.records("approved")
+    legacy = state.pop("approved", None)  # before 0.1.1 approvals were a list of names in state.json
+    for n in notes:
+        n["orig"] = n["text"]
+        if isinstance(legacy, list) and n["stem"] in legacy and n["stem"] not in approved:
+            approved[n["stem"]] = {"hash": c.note_hash(n), "pinned": n["tier"] == "pinned"}
+            c.set_record("approved", n["stem"], approved[n["stem"]])
     names = links.name_map(notes)
     relinked = set()
     for n in notes:
         body = links.relink(n["body"], names)
         if body != n["body"]:
+            keep = c.approved_ok(n, approved)
             n["text"] = n["text"][:len(n["text"]) - len(n["body"])] + body
             n["body"] = body
+            if keep:  # Sapwood's own edit does not undo your approval
+                approved[n["stem"]]["hash"] = c.note_hash(n)
+                c.set_record("approved", n["stem"], approved[n["stem"]])
             relinked.add(n["stem"])
             entries.append("%s: links by name rewritten to file names, so Obsidian resolves them" % note_ref(n["stem"]))
     events = c.read_uses()
     scores, counts, last = tiering.score_notes(events, now, cfg["half_life_days"])
     hashes = state.setdefault("hashes", {})
     pruned = state.get("pruned_uses", {})
-    approved = set(state.get("approved", []))
     pending_updates = {n["stem"]: {} for n in notes}
 
     for n in notes:
-        upd = pending_updates[n["stem"]]
+        stem = n["stem"]
+        upd = pending_updates[stem]
+        ok = c.approved_ok(n, approved)
         if n["trust"] is None:
             n["trust"] = upd["trust"] = "agent"
-        elif n["trust"] == "user" and n["stem"] not in approved:
+        elif n["trust"] == "user" and not ok:
             n["trust"] = upd["trust"] = "agent"
-            entries.append("%s trust reset: trust comes only from `sapwood.py approve` or `pin` in a terminal"
-                           % note_ref(n["stem"]))
-        h = c.content_hash(n["description"] + "\n" + n["body"])
-        if hashes.get(n["stem"]) != h:
+            entries.append("%s trust reset: %s" % (note_ref(stem), "it changed after you approved it" if stem in approved
+                                                    else "trust comes only from `sapwood.py approve` or `pin` in a terminal"))
+        if n["tier"] == "pinned" and not (ok and approved[stem].get("pinned")):
+            n["tier"] = upd["tier"] = "warm"
+            entries.append("%s unpinned: only `sapwood.py pin` in a terminal pins a note" % note_ref(stem))
+        h = c.note_hash(n)
+        if hashes.get(stem) != h:
             reasons = c.scan_text(n["description"] + "\n" + n["body"])
             flags = [f for f in n["flags"] if f not in ("secret", "injection")] + reasons
             if flags != n["flags"]:
                 upd["flags"] = flags or None
             if flags and n["trust"] != "quarantined":
                 n["trust"] = upd["trust"] = "quarantined"
-                entries.append("%s quarantined (%s)" % (note_ref(n["stem"]), ", ".join(flags)))
+                entries.append("%s quarantined (%s)" % (note_ref(stem), ", ".join(flags)))
             elif not flags and n["trust"] == "quarantined" and n["flags"]:
                 n["trust"] = upd["trust"] = "agent"
-                entries.append("%s released: the scan is now clean" % note_ref(n["stem"]))
+                entries.append("%s released: the scan is now clean" % note_ref(stem))
             n["flags"] = flags
-            hashes[n["stem"]] = h
+            hashes[stem] = h
+            if flags and not ok:
+                held[stem] = {"reasons": flags}
+                c.set_record("held", stem, held[stem])
+            elif stem in held and not set(held[stem].get("reasons", [])) - {"secret", "injection"}:
+                del held[stem]
+                c.clear_record("held", stem)
+        if n["trust"] == "quarantined" and stem not in held and not ok:  # held by `add`, a hook, or an older version
+            held[stem] = {"reasons": n["flags"] or ["external"]}
+            c.set_record("held", stem, held[stem])
+        if stem in held and not ok and n["trust"] != "quarantined":
+            # held notes leave review only through `approve`, whatever their frontmatter says now
+            n["trust"] = upd["trust"] = "quarantined"
+            n["flags"] = upd["flags"] = sorted(set(n["flags"]) | set(held[stem].get("reasons") or ["external"]))
+            entries.append("%s held again: only `sapwood.py approve` releases a held note" % note_ref(stem))
 
     pending = sum(1 for n in notes if n["trust"] == "quarantined")
     tiers, mem = tiering.build_memory(notes, scores, last, cfg, now, command_text(cfg), pending)
@@ -250,7 +297,14 @@ def _maintain(cfg, state, now):
             day = last[n["stem"]].astimezone().strftime("%Y-%m-%d")
             if n["meta"].get("last_used") != day:
                 upd["last_used"] = day
-        if (upd or n["stem"] in relinked) and c.write_if_changed(n["path"], c.set_fields(n["text"], upd)):
+        if not (upd or n["stem"] in relinked):
+            continue
+        try:
+            if c.read_text(n["path"]) != n["orig"]:
+                continue  # an agent changed it during this pass; the next pass picks it up
+        except FileNotFoundError:
+            continue
+        if c.write_if_changed(n["path"], c.set_fields(n["text"], upd)):
             changed += 1
 
     c.write_if_changed(L["memory_md"], mem)
@@ -273,6 +327,7 @@ def _maintain(cfg, state, now):
     hook.prune_sessions()
     append_log(L, entries, now)
     state["last_maintain"] = c.iso(now)
+    state["notes_mtime"] = notes_mtime(L["notes"])
     c.save_state(state)
     by_tier = {}
     for t in tiers.values():
@@ -447,15 +502,15 @@ def cmd_find(args):
     c.log_use([r["stem"] for r in results], "find", harness=harness())
 
 
-def _set_and_log(cfg, name, fields, entry, approve=False):
+def _set_and_log(cfg, name, fields, entry, pinned=None):
+    """Write fields to a note and log it. pinned=True/False also records your approval of its current text."""
     L = c.layout(cfg)
     n = resolve(c.load_notes(L["notes"]), name)
     if n is None:
         raise SystemExit("sapwood: no note named %s" % name)
-    if approve:
-        state = c.load_state()
-        state["approved"] = sorted(set(state.get("approved", [])) | {n["stem"]})
-        c.save_state(state)
+    if pinned is not None:
+        c.set_record("approved", n["stem"], {"hash": c.note_hash(n), "pinned": pinned})
+        c.clear_record("held", n["stem"])
     c.write_text(n["path"], c.set_fields(n["text"], fields))
     append_log(L, ["%s %s" % (note_ref(n["stem"]), entry)], c.now_utc())
     return n["stem"]
@@ -465,8 +520,13 @@ def approve_notes(cfg, names, pin=False):
     fields = {"trust": "user", "flags": None}
     if pin:
         fields["tier"] = "pinned"
-    stems = [_set_and_log(cfg, name, fields, "pinned by you" if pin else "approved by you", approve=True)
-             for name in names]
+    approved = c.records("approved")
+    stems = []
+    for name in names:
+        n = resolve(c.load_notes(c.layout(cfg)["notes"]), name)
+        was_pinned = bool(n and (approved.get(n["stem"]) or {}).get("pinned"))
+        stems.append(_set_and_log(cfg, name, fields, "pinned by you" if pin else "approved by you",
+                                  pinned=pin or was_pinned))
     maintain(cfg, force=True)
     return stems
 
@@ -488,6 +548,9 @@ def cmd_unpin(args):
     cfg = c.load_config()
     for name in args.names:
         stem = _set_and_log(cfg, name, {"tier": "warm"}, "unpinned by you")
+        rec = c.records("approved").get(stem)
+        if rec:  # keep the approval of the text, drop only the pin
+            c.set_record("approved", stem, dict(rec, pinned=False))
         print("sapwood: unpinned %s" % stem)
     maintain(cfg, force=True)
 
@@ -657,8 +720,9 @@ def cmd_setup(args):
                          + SETUP_QUESTIONS.format(vaults=", ".join(found) or "none", packs=packs))
     vault = os.path.abspath(os.path.expanduser(vault))
     is_vault = os.path.isdir(os.path.join(vault, ".obsidian"))
-    new_vault = not is_vault
-    if new_vault and os.path.isdir(vault) and os.listdir(vault):
+    # A vault with nothing in it yet (a fresh one, or a setup whose downloads failed) is set up as new.
+    new_vault = not is_vault or set(os.listdir(vault)) <= {".obsidian", "Sapwood.md"}
+    if not is_vault and os.path.isdir(vault) and os.listdir(vault):
         raise SystemExit("sapwood: %s is not empty and is not an Obsidian vault. Choose an empty or new folder, "
                          "or an existing vault." % vault)
     if args.folder is not None:

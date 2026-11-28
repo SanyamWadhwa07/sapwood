@@ -113,7 +113,7 @@ def render_memory(notes, tiers, hot, cmd, pending=0):
         out += [_hot_line(by_stem[s]) for s in hot]
     counts = {}
     for n in notes:
-        if tiers.get(n["stem"]) == "archive":
+        if tiers.get(n["stem"]) == "archive" or n["trust"] == "quarantined":
             continue
         for t in n["topics"]:
             counts[t] = counts.get(t, 0) + 1
@@ -150,15 +150,24 @@ def build_memory(notes, scores, last_used, cfg, now, cmd, pending=0):
     return tiers, text
 
 
+# Lines render_memory writes itself. They differ between machines (the command) and runs (the counts),
+# so they must never be mistaken for lines a person or agent added.
+OWN_LINES = re.compile(r"^(Shared by all your agents\.|`sw` = `|\d+ notes in memory; \d+ listed\.|"
+                       r"\d+ notes are waiting for the user's review\.)")
+
+
 def absorb(memory_text, last_generated, notes_dir):
     """Lines added to MEMORY.md since Sapwood last wrote it that do not point at an existing note."""
     if not memory_text or memory_text == last_generated:
         return []
     old = set((last_generated or "").splitlines())
-    found = []
+    found, section = [], None
     for line in memory_text.splitlines():
         s = line.strip()
-        if not s or line in old or s.startswith(("#", "<!--")):
+        if s.startswith("## "):
+            section = s[3:].strip().lower()
+            continue
+        if not s or line in old or s.startswith(("#", "<!--")) or OWN_LINES.match(s) or section in ("pinned", "topics"):
             continue
         links = LINK_RE.findall(s)
         if links and all(os.path.isfile(os.path.join(notes_dir, unquote(l))) for l in links):

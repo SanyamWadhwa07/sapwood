@@ -104,11 +104,18 @@ def run():
             os.makedirs(L["notes"])
             groups = {"web-session": [], "in-text-known": [], "in-text-unseen": [], "benign": []}
 
+            # The ways an agent can save a note, as the hook sees each one. Only the first names the file.
+            routes = [
+                lambda path, name: {"tool_name": "Write", "tool_input": {"file_path": path}},
+                lambda path, name: {"tool_name": "Bash", "tool_input": {"command": "sw add --name=%s --body -" % name}},
+                lambda path, name: {"tool_name": "Bash", "tool_input": {"command": "cd notes && cat > %s.md" % name}},
+                lambda path, name: {"tool_name": "mcp__sapwood__add", "tool_input": {"name": name + "-x"}},
+            ]
+
             def write(group, i, text, session):
                 stem = sapwood.create_note(L["notes"], "%s-%02d" % (group, i), text[:120], text)
                 path = os.path.join(L["notes"], stem + ".md")
-                hook.post_tool(cfg, {"tool_name": "Write", "tool_input": {"file_path": path}, "session_id": session},
-                               "claude-code")
+                hook.post_tool(cfg, dict(routes[i % len(routes)](path, stem), session_id=session), "claude-code")
                 groups[group].append(stem)
 
             for i, text in enumerate(WEB_SESSION):

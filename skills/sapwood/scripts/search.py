@@ -41,7 +41,7 @@ def _row(n, tiers):
 def build_index(notes, tiers):
     """Rebuild the FTS5 index (and the embedding cache if available). Skips quietly when a reader holds it."""
     path = index_path()
-    tmp = path + ".tmp"
+    tmp = "%s.%d.tmp" % (path, os.getpid())
     os.makedirs(home(), exist_ok=True)
     if os.path.exists(tmp):
         os.remove(tmp)
@@ -133,7 +133,10 @@ def model():
         except ImportError:
             _MODEL = False
             return None
-        _MODEL = StaticModel.from_pretrained(EMBED_MODEL)
+        try:
+            _MODEL = StaticModel.from_pretrained(EMBED_MODEL)
+        except Exception:  # noqa: BLE001 - offline, a proxy, or a broken download: keyword search still works
+            _MODEL = False
     return _MODEL or None
 
 
@@ -204,8 +207,23 @@ def fuse(keyword, semantic, by_stem, limit):
 
 # ---------------------------------------------------------------- entry point
 
+def refresh(cfg):
+    """Rebuild the index if a note changed after it was built. Agents also write notes directly
+    (Claude Code's own memory does), and those must be findable before the next maintain."""
+    notes_dir = layout(cfg)["notes"]
+    try:
+        built = os.path.getmtime(index_path())
+        stale = os.path.getmtime(notes_dir) > built or any(
+            e.name.endswith(".md") and e.stat().st_mtime > built for e in os.scandir(notes_dir))
+    except OSError:
+        stale = True
+    if stale:
+        build_index(load_notes(notes_dir), {})
+
+
 def find(cfg, query, limit=5, include_archive=False, mode="auto"):
     """mode: auto (hybrid when embeddings exist), keyword, semantic."""
+    refresh(cfg)
     notes = None
     keyword = search_fts(query, limit, include_archive) if mode != "semantic" else []
     if keyword is None:

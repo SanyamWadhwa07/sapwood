@@ -10,6 +10,7 @@ import difflib
 import json
 import os
 import re
+import shlex
 import shutil
 from datetime import datetime
 
@@ -220,8 +221,8 @@ def backup(path):
 
 def mcp_instructions(cfg):
     """How to register Sapwood's MCP server in each tool. Printed, never written: you run them."""
-    exe, _, script = cfg["cmd"].partition(" ")
-    server = {"command": exe.strip('"'), "args": [script.strip().strip('"'), "mcp"]}
+    argv = shlex.split(cfg["cmd"])  # the command is written with forward slashes, so POSIX rules hold
+    server = {"command": argv[0], "args": argv[1:] + ["mcp"]}
     return "\n".join([
         "Sapwood also runs as an MCP server (tools find, get, add; the index arrives as server instructions).",
         "Register it yourself in the tools you use:",

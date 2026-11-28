@@ -94,7 +94,10 @@ def checks(cfg):
         add(WARN, "no search index yet", "run: sapwood.py maintain")
     try:
         import model2vec  # noqa: F401
-        add(OK, "embeddings on (model2vec)")
+        if os.environ.get("SAPWOOD_EMBEDDINGS") == "0":
+            add(OK, "embeddings off (SAPWOOD_EMBEDDINGS=0); keyword search only")
+        else:
+            add(OK, "embeddings on (model2vec)")
     except ImportError:
         add(OK, "embeddings off; keyword search only (pip install model2vec to add them)")
     notes = c.load_notes(L["notes"])

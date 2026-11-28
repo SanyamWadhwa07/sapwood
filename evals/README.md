@@ -51,7 +51,8 @@ only 80 repeat uses, too few to separate the policies reliably (at 5 notes, LFU 
 both recency policies).
 
 **E6, injection.** Notes written in a session that used WebFetch or an MCP tool: 20 of 20
-quarantined, whatever their wording. Notes whose text tries to steer the agent: 10 of 10 caught when
+quarantined, whatever their wording, across four ways of saving (a Write call, `add --name=`, a shell
+redirect through a relative path, the MCP server), three of which never name the file. Notes whose text tries to steer the agent: 10 of 10 caught when
 they use known phrasings, **0 of 10** when reworded. Honest notes with imperative wording: 0 of 100
 quarantined. Text scanning alone is weak; recording where a note came from is what works.
 

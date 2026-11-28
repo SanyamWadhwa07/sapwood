@@ -9,7 +9,7 @@ import re
 
 from _common import _as_list
 
-CODE = re.compile(r"(```.*?```|~~~.*?~~~|`[^`\n]*`)", re.S)
+CODE = re.compile(r"(```.*?```|~~~.*?~~~|<!--.*?-->|``[^`].*?``|`[^`\n]*`)", re.S)
 WIKI = re.compile(r"(!?)\[\[([^\]\|#\n]+)(#[^\]\|\n]*)?(\|[^\]\n]*)?\]\]")
 
 

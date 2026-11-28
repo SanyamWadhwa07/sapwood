@@ -91,7 +91,7 @@ def load_json(path, default=None):
 
 def save_json(path, data):
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    tmp = path + ".tmp"
+    tmp = "%s.%d.tmp" % (path, os.getpid())  # async hooks may write the same file at once
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(data, fh, ensure_ascii=False, indent=2)
         fh.write("\n")
@@ -309,12 +309,13 @@ def set_fields(text, updates):
 
 def read_text(path):
     with open(path, "rb") as fh:
-        return fh.read().decode("utf-8", errors="replace")
+        # utf-8-sig: Windows PowerShell 5.1 writes a BOM, which would hide a note's frontmatter
+        return fh.read().decode("utf-8-sig", errors="replace")
 
 
 def write_text(path, text):
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    tmp = path + ".sapwood-tmp"
+    tmp = "%s.%d.sapwood-tmp" % (path, os.getpid())
     with open(tmp, "wb") as fh:
         fh.write(text.encode("utf-8"))
     os.replace(tmp, path)
@@ -390,6 +391,44 @@ def load_note(path):
 
 def load_notes(notes_dir):
     return [load_note(p) for p in note_files(notes_dir)]
+
+
+# ---------------------------------------------------------------- approvals and holds
+# One small file per note in ~/.sapwood/approved/ and ~/.sapwood/held/, so a hook and a maintain
+# running at once cannot overwrite each other's records the way they could in one shared file.
+
+def note_hash(n):
+    """What an approval covers: the description and the body, not the keys Sapwood writes."""
+    return content_hash(n["description"] + "\n" + n["body"])
+
+
+def records(kind):
+    d = os.path.join(home(), kind)
+    out = {}
+    for name in (os.listdir(d) if os.path.isdir(d) else []):
+        if name.endswith(".json"):
+            try:
+                with open(os.path.join(d, name), encoding="utf-8") as fh:
+                    out[name[:-5]] = json.load(fh)
+            except (OSError, ValueError):
+                out[name[:-5]] = {}
+    return out
+
+
+def set_record(kind, stem, data):
+    save_json(os.path.join(home(), kind, stem + ".json"), data)
+
+
+def clear_record(kind, stem):
+    try:
+        os.remove(os.path.join(home(), kind, stem + ".json"))
+    except FileNotFoundError:
+        pass
+
+
+def approved_ok(n, approved):
+    """You approved this note in a terminal, and it has not changed since."""
+    return (approved.get(n["stem"]) or {}).get("hash") == note_hash(n)
 
 
 def scan_text(text):

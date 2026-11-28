@@ -11,17 +11,19 @@ import subprocess
 
 import _common as c
 
-# First matching group wins in Obsidian, so quarantine comes first. Every colour keeps at least 3:1
-# contrast on both a dark and a light graph background, so tiers differ by hue, not by darkness.
+# First matching group wins in Obsidian, so quarantine comes first. Hues keep their meaning (green
+# hot, orange warm, blue cold, grey archive) and were chosen by searching for the largest CIEDE2000
+# distance between every pair, in normal vision and simulated deuteranopia and protanopia. Each keeps
+# at least 3:1 contrast on a dark graph background and 2.5:1 on a light one.
 GROUPS = [
-    ("[trust:quarantined]", 0xD9534F),
-    ("[tier:pinned]", 0xBF8417),
-    ("[tier:hot]", 0x1A9F4C),
-    ("[tier:warm]", 0x3C8F7C),
-    ("[tier:cold]", 0x6F8C99),
-    ("[tier:archive]", 0x8A8A8A),
+    ("[trust:quarantined]", 0xE2888A),
+    ("[tier:pinned]", 0x8952E7),
+    ("[tier:hot]", 0x1C7B00),
+    ("[tier:warm]", 0xF28401),
+    ("[tier:cold]", 0x509FCE),
+    ("[tier:archive]", 0x72797A),
 ]
-HUB_COLOUR = 0x9C7A4A
+HUB_COLOUR = 0x9C7458
 
 
 def graph_path(cfg):

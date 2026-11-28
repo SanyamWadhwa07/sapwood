@@ -20,9 +20,10 @@
 ## Note format
 
 Frontmatter is a superset of Claude Code's auto memory format, so native memory files work as they
-are. Sapwood writes only `tier`, `trust`, `uses`, `last_used` and `flags`, plus one kind of body
-edit: a `[[link]]` that uses another note's `name` or alias instead of its file name becomes
-`[[file|name]]`, because Obsidian resolves links by file name only. Every other line of a note is
+are. Sapwood writes only `tier`, `trust`, `uses`, `last_used` and `flags`, `scope` on a project
+note an agent saves without one, and one kind of body edit: a `[[link]]` that uses another note's
+`name` or alias instead of its file name becomes `[[file|name]]`, because Obsidian resolves links by
+file name only. A note with no frontmatter gets a block for those keys. Every other line of a note is
 left byte for byte.
 
 ```yaml
@@ -66,15 +67,21 @@ Nothing is deleted. A cold note comes back to hot as soon as agents use it again
 ## Trust
 
 - `agent`: written by an agent in a session that read no web or MCP content.
-- `quarantined`: tripped the secret scan or the injection scan, or was written in a session that used
-  a web, browser or MCP tool. Never in `MEMORY.md` or any injected context; `get` prints a warning.
+- `quarantined` (held): tripped the secret scan or the injection scan, or changed after its session
+  used a web, browser or MCP tool, however it was written. Lines added to `MEMORY.md` in such a session
+  become held notes. Never in `MEMORY.md` or any injected context, topics included; `get` prints a
+  warning. Each hold is a file in `~/.sapwood/held/`, so editing the note's `trust:` line does not
+  release it; only `approve` does.
 - `user`: approved or pinned with `sapwood.py approve` / `pin`, which refuse to run without a terminal.
-  A note that claims `trust: user` or `tier: pinned` without that approval is reset at the next
-  maintenance, and the hooks reset it immediately when an agent writes it.
+  The approval is a file in `~/.sapwood/approved/` holding a hash of the note's description and body.
+  A note that claims `trust: user` or `tier: pinned` without a matching approval, or that changed after
+  it was approved, is reset at the next maintenance, and the hooks reset it when an agent writes it.
+  This guards against injected text, not against an agent told to edit `~/.sapwood` itself.
 
 ## Maintenance
 
-`maintain` runs at session start when the cadence has elapsed (`session`, `hourly`, `daily`, or an interval such as `8h`), under a
+`maintain` runs at session start when the cadence has elapsed (`session`, `hourly`, `daily`, or an interval such as `8h`)
+or a note changed since the last pass, so a note one agent saves is in the next session's index everywhere. It runs under a
 lock so agents running at once do not collide. It turns lines added to `MEMORY.md` by hand or by an
 agent into notes, rewrites links by name to file names, rescans changed notes, rescores, rewrites
 changed tiers, regenerates `MEMORY.md` and the hubs, counts links to notes that don't exist

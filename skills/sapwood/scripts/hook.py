@@ -83,11 +83,55 @@ def mark_external(session, tool):
     data = c.load_json(path, {}) or {}
     tools = set(data.get("external", []))
     tools.add(tool)
-    c.save_json(path, {"external": sorted(tools), "ts": c.iso(c.now_utc())})
+    c.save_json(path, {"external": sorted(tools), "since": data.get("since") or time.time(),
+                       "ts": c.iso(c.now_utc())})
+
+
+def external_since(session):
+    """When this session first read web or MCP content, as a timestamp; None if it never did."""
+    if not session:
+        return None
+    data = c.load_json(_session_file(session), {}) or {}
+    if not data.get("external"):
+        return None
+    since = data.get("since")
+    if since is None:  # marked by a version before 0.1.1, which kept only the last time
+        t = c.parse_time(data.get("ts"))
+        since = t.timestamp() if t else 0.0
+    return float(since)
 
 
 def is_external_session(session):
-    return bool(session) and bool((c.load_json(_session_file(session), {}) or {}).get("external"))
+    return external_since(session) is not None
+
+
+def hold_session_writes(L, session):
+    """Once a session has read web or MCP content, hold every note whose text changed after that,
+    however it was written (any add flags, a shell redirect, a relative path, a plain file write).
+    A change by another session in the same minutes gets held too; that errs on the safe side."""
+    import sapwood
+    since = external_since(session)
+    if since is None or not os.path.isdir(L["notes"]):
+        return
+    state = c.load_state()
+    hashes = state.get("hashes", {})
+    approved = c.records("approved")
+    entries = []
+    for e in os.scandir(L["notes"]):
+        if not e.name.endswith(".md") or e.stat().st_mtime < since - 1.0:  # some file systems keep whole seconds
+            continue
+        if e.name == "MEMORY.md":
+            if c.read_text(e.path) != state.get("memory_md"):
+                c.set_record("held", "MEMORY.md", {"reasons": ["external"], "session": str(session)})
+            continue
+        n = c.load_note(e.path)
+        if n["trust"] == "quarantined" or hashes.get(n["stem"]) == c.note_hash(n) or c.approved_ok(n, approved):
+            continue
+        c.set_record("held", n["stem"], {"reasons": ["external"], "session": str(session)})
+        c.write_text(e.path, c.set_fields(n["text"], {"trust": "quarantined",
+                                                     "flags": sorted(set(n["flags"]) | {"external"})}))
+        entries.append("%s quarantined: written in a session that read web or MCP content" % sapwood.note_ref(n["stem"]))
+    sapwood.append_log(L, entries, c.now_utc())
 
 
 def prune_sessions(now_ts=None):
@@ -161,9 +205,14 @@ def session_start(cfg, payload, harness):
     parts = []
     if harness != "claude-code" or not cfg.get("claude_native"):
         try:
-            parts.append(absolutize(c.read_text(L["memory_md"]), L["notes"]))
+            text = c.read_text(L["memory_md"])
         except FileNotFoundError:
-            pass
+            text = None
+        generated = c.load_state().get("memory_md")
+        if generated and text != generated:
+            text = generated  # lines added since the last pass are not trusted until maintain turns them into notes
+        if text:
+            parts.append(absolutize(text, L["notes"]))
     block = project_block(cfg, payload_cwd(payload) or os.getcwd())
     if block:
         parts.append(block)
@@ -228,10 +277,17 @@ def post_tool(cfg, payload, harness):
         mark_external(session, tool)
         return
     L = c.layout(cfg)
-    if is_own_tool(tool):  # the MCP server logs its own reads; only guard what it saved
-        if tool.endswith("add") and (tool_input or {}).get("name"):
-            guard_writes(cfg, L, [c.slugify(tool_input["name"])], session, payload_cwd(payload))
-        return
+    try:
+        if is_own_tool(tool):  # the MCP server logs its own reads; only guard what it saved
+            if tool.endswith("add") and (tool_input or {}).get("name"):
+                guard_writes(cfg, L, [c.slugify(tool_input["name"])], session, payload_cwd(payload))
+            return
+        log_and_guard(cfg, L, payload, harness, tool, tool_input, session)
+    finally:
+        hold_session_writes(L, session)
+
+
+def log_and_guard(cfg, L, payload, harness, tool, tool_input, session):
     stems = referenced_stems(tool_input, L["notes"])
     command = " ".join(_strings(tool_input)) if tool in SHELL_TOOLS else ""
     added = []
@@ -260,11 +316,10 @@ def post_tool(cfg, payload, harness):
 
 
 def guard_writes(cfg, L, stems, session, cwd):
-    """An agent wrote these notes: quarantine them if the session read untrusted content,
-    undo any trust it tried to grant itself, and scope project notes to the folder it works in."""
+    """An agent wrote these notes: undo any trust or pin it gave itself or changed the text under,
+    and scope project notes to the folder it works in. hold_session_writes handles web/MCP sessions."""
     import sapwood
-    external = is_external_session(session)
-    approved = set(c.load_state().get("approved", []))
+    approved = c.records("approved")
     entries = []
     for stem in stems:
         path = os.path.join(L["notes"], stem + ".md")
@@ -272,17 +327,14 @@ def guard_writes(cfg, L, stems, session, cwd):
             continue
         n = c.load_note(path)
         upd = {}
-        if external and n["trust"] != "quarantined":
-            upd["trust"] = "quarantined"
-            upd["flags"] = sorted(set(n["flags"]) | {"external"})
-            entries.append("%s quarantined: written in a session that read web or MCP content"
-                           % sapwood.note_ref(stem))
-        elif n["trust"] == "user" and stem not in approved:
+        ok = c.approved_ok(n, approved)
+        if n["trust"] == "user" and not ok:
             upd["trust"] = "agent"
-            entries.append("%s trust reset: an agent marked it trusted" % sapwood.note_ref(stem))
-        if n["tier"] == "pinned" and stem not in approved:
+            entries.append("%s trust reset: an agent marked it trusted or changed it after you approved it"
+                           % sapwood.note_ref(stem))
+        if n["tier"] == "pinned" and not (ok and approved[stem].get("pinned")):
             upd["tier"] = "warm"
-            entries.append("%s unpinned: an agent pinned it" % sapwood.note_ref(stem))
+            entries.append("%s unpinned: an agent pinned it or changed it after you pinned it" % sapwood.note_ref(stem))
         if not n["scope"] and n["kind"] in ("project", "reference") and cwd:
             upd["scope"] = c.posix(os.path.abspath(cwd))
         if upd:
@@ -295,7 +347,10 @@ def run(event, harness):
         return
     os.environ["SAPWOOD_HARNESS"] = harness
     try:
-        raw = sys.stdin.read() if not sys.stdin.isatty() else ""
+        # Agent tools send UTF-8; the console code page would garble non-ASCII paths. utf-8-sig drops
+        # the BOM a PowerShell pipe adds.
+        data = sys.stdin.buffer.read() if not sys.stdin.isatty() else b""
+        raw = data.decode("utf-8-sig", errors="replace")
         payload = json.loads(raw) if raw.strip() else {}
         cfg = c.load_config(required=False)
         if not cfg:
@@ -306,7 +361,8 @@ def run(event, harness):
                 sys.stdout.write(out + "\n")
         elif event == "post-tool":
             post_tool(cfg, payload, harness)
-    except Exception:  # noqa: BLE001 - memory must never break the agent's session
+    except (Exception, SystemExit):  # noqa: BLE001 - memory must never break the agent's session; a corrupt
+        # config.json or state.json raises SystemExit, which would otherwise make the hook exit 1
         try:
             os.makedirs(c.home(), exist_ok=True)
             with open(os.path.join(c.home(), "hook-errors.log"), "a", encoding="utf-8") as fh:

@@ -88,7 +88,8 @@ def handle(msg):
 
 
 def serve(stdin=None, stdout=None):
-    stdin = stdin or sys.stdin
+    # MCP clients send UTF-8 whatever the console code page is; utf-8-sig also drops a leading BOM
+    stdin = stdin or io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8-sig", errors="replace")
     stdout = stdout or sys.stdout
     os.environ.setdefault("SAPWOOD_HARNESS", "mcp")
     for line in stdin:
