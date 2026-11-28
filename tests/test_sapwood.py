@@ -385,6 +385,42 @@ class TrustHardeningTest(Env):
             self.assertEqual([r["stem"] for r in search.find(self.cfg, "deploy fridays")], ["deploy-days"])
 
 
+class ThreeSessionsTest(Env):
+    """Three Claude Code sessions in three folders, as the desktop app runs them, sharing one vault."""
+
+    def setUp(self):
+        super().setUp()
+        import hook
+        self.hook = hook
+        self.cfg = dict(self.cfg, claude_native=True, recall_min_score=1.0)
+        for name, text in (("deploy-days", "We deploy on Fridays"), ("uv-not-pip", "Use uv, not pip"),
+                           ("pr-size", "Keep pull requests under 400 lines"), ("tabs", "Python files use spaces"),
+                           ("ci-cache", "CI caches node_modules by lockfile hash"), ("on-call", "On-call rotates weekly")):
+            self.note(name, text)  # BM25 needs a few notes before a word can stand out
+        self.maintain()
+
+    def start(self, session):
+        folder = os.path.join(self.tmp, "repo-" + session)
+        return self.hook.session_start(self.cfg, {"session_id": session, "cwd": folder}, "claude-code") or ""
+
+    def prompt(self, session, text):
+        return self.hook.prompt_recall(self.cfg, {"session_id": session, "prompt": text}, "claude-code") or ""
+
+    def test_a_note_saved_in_one_session_reaches_the_other_two(self):
+        self.start("A")
+        self.start("B")
+        path = os.path.join(self.L["notes"], "staging_db_port.md")  # saved the way Claude Code saves memory
+        c.write_text(path, "---\nname: staging-db-port\ndescription: The Lantern staging database listens on "
+                           "port 6543\n---\n\nUse 6543 for staging, not the default 5432.\n")
+        self.hook.post_tool(self.cfg, {"session_id": "A", "tool_name": "Write", "tool_input": {"file_path": path}},
+                            "claude-code")
+        question = "which port does the lantern staging database listen on"
+        self.assertIn("staging_db_port", self.prompt("B", question))  # B was already running
+        self.assertEqual(self.prompt("B", question), "")  # handed over once per session
+        self.assertIn("staging_db_port", self.start("C"))  # C starts afterwards
+        self.assertIn("staging_db_port", self.memory())
+
+
 class GraphLinkTest(Env):
     def test_log_names_notes_without_linking_them(self):
         c.write_text(self.L["log"], "# Sapwood log\n\n- 2026-11-01 10:00 · [[Sapwood/notes/gone|gone]] warm → cold\n")

@@ -38,7 +38,7 @@ def _row(n, tiers):
             tiers.get(n["stem"], n["tier"] or "cold"), n["trust"] or "agent")
 
 
-def build_index(notes, tiers):
+def build_index(notes, tiers, vectors=True):
     """Rebuild the FTS5 index (and the embedding cache if available). Skips quietly when a reader holds it."""
     path = index_path()
     tmp = "%s.%d.tmp" % (path, os.getpid())
@@ -61,7 +61,8 @@ def build_index(notes, tiers):
     except PermissionError:
         os.remove(tmp)
         return False
-    update_vectors(notes)
+    if vectors:
+        update_vectors(notes)
     return True
 
 
@@ -207,9 +208,10 @@ def fuse(keyword, semantic, by_stem, limit):
 
 # ---------------------------------------------------------------- entry point
 
-def refresh(cfg):
-    """Rebuild the index if a note changed after it was built. Agents also write notes directly
-    (Claude Code's own memory does), and those must be findable before the next maintain."""
+def refresh(cfg, vectors=True):
+    """Rebuild the index if a note changed after it was built. Other sessions and agents write notes
+    all the time (Claude Code's own memory writes files directly), and those must be findable now,
+    not after the next maintain. vectors=False keeps the prompt hook fast: no model load."""
     notes_dir = layout(cfg)["notes"]
     try:
         built = os.path.getmtime(index_path())
@@ -219,7 +221,9 @@ def refresh(cfg):
     except OSError:
         stale = True
     if stale:
-        build_index(load_notes(notes_dir), {})
+        build_index(load_notes(notes_dir), {}, vectors=vectors)
+    elif vectors and os.path.isfile(vectors_path()) and os.path.getmtime(vectors_path()) < built:
+        update_vectors(load_notes(notes_dir))  # the prompt hook rebuilt keywords only
 
 
 def find(cfg, query, limit=5, include_archive=False, mode="auto"):
