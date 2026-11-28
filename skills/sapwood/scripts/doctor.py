@@ -110,6 +110,13 @@ def checks(cfg):
         add(WARN, "%d links point at notes that don't exist: %s" % (
             len(broken), "; ".join("%s -> %s" % b for b in broken[:8]) + ("; ..." if len(broken) > 8 else "")),
             "write those notes, or edit the links (Obsidian draws them as grey nodes)")
+    if cfg.get("schedule"):
+        import sapwood
+        if sapwood.tidy_job_present():
+            add(OK, "hourly tidy job is scheduled")
+        else:
+            add(WARN, "hourly tidy job is missing, so the vault updates only when a session starts",
+                "run: sapwood.py setup --yes")
     graph = obsidian.graph_change(cfg)
     if graph and graph[0]["old"] != graph[0]["new"]:
         add(WARN, "Obsidian graph colours are missing or out of date", "run: sapwood.py setup --yes, with Obsidian closed")

@@ -959,6 +959,9 @@ class DoctorTest(Env):
         self.assertTrue(any("hook command runs" in r[1] for r in rows))
         broken = doctor.checks(dict(cfg, cmd="no-such-python sapwood.py"))
         self.assertTrue(any(r[0] == doctor.FAIL and "hook command failed" in r[1] for r in broken))
+        with mock.patch.object(sapwood, "tidy_job_present", return_value=False):
+            rows = doctor.checks(dict(cfg, schedule=True))
+        self.assertTrue(any(r[0] == doctor.WARN and "hourly tidy job is missing" in r[1] for r in rows))
 
 
 class ImportTest(Env):
