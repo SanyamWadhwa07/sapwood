@@ -383,7 +383,9 @@ class HookTest(Env):
     def test_reads_are_logged_from_file_tools_and_shell(self):
         self.hook.post_tool(self.cfg, {"tool_name": "Read", "tool_input": {"file_path": self.path(self.a)},
                                        "session_id": "s1"}, "claude-code")
-        bash_path = "/" + c.posix(self.path(self.a))[0].lower() + c.posix(self.path(self.a))[2:]
+        bash_path = c.posix(self.path(self.a))
+        if bash_path[1:2] == ":":  # Git Bash spells C:/x as /c/x
+            bash_path = "/" + bash_path[0].lower() + bash_path[2:]
         self.hook.post_tool(self.cfg, {"tool_name": "Bash", "tool_input": {"command": 'cat "%s"' % bash_path},
                                        "session_id": "s1"}, "codex")
         self.hook.post_tool(self.cfg, {"toolCall": {"name": "view_file",
