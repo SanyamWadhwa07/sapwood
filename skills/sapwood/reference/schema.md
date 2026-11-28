@@ -5,7 +5,7 @@
 | Path | What |
 |---|---|
 | `<vault>/<folder>/notes/<name>.md` | One memory per file. The folder Claude Code's auto memory writes to after setup. |
-| `<vault>/<folder>/notes/MEMORY.md` | The index every agent reads at session start. Generated; at most 6,000 characters and 190 lines. |
+| `<vault>/<folder>/notes/MEMORY.md` | The index every agent reads at session start. Generated; at most 2,500 characters (about 600 tokens) and 190 lines; `index_chars` in config.json changes it. |
 | `<vault>/<folder>/topics/<topic>.md` | One hub per topic, linking its notes. Generated. |
 | `<vault>/<folder>/Sapwood Log.md` | Tier changes, quarantines and approvals, newest first. |
 | `<vault>/<folder>/Sapwood Inbox.md` | Consolidation proposals, as checkboxes. |

@@ -275,7 +275,7 @@ class TrustTest(Env):
             self.assertEqual(c.load_note(os.path.join(self.L["notes"], stem + ".md"))["trust"], "quarantined")
             self.assertNotIn(stem, mem)
         self.assertEqual(res["quarantined"], 3)
-        self.assertIn("3 notes are waiting for review", mem)
+        self.assertIn("3 notes are waiting for the user's review", mem)
 
     def test_benign_notes_pass(self):
         n = self.note("benign", "Release process",

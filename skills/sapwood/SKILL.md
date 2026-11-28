@@ -13,7 +13,7 @@ allowed-tools: Read Grep Glob Bash(python ${CLAUDE_SKILL_DIR}/scripts/sapwood.py
 
 One memory for every agent the user runs. Each memory is a Markdown note in a folder of their
 Obsidian vault. A script with no model calls scores notes by how recently and how often agents
-used them, and keeps a small index (`MEMORY.md`, at most 6,000 characters) of what matters now.
+used them, and keeps a small index (`MEMORY.md`, at most 2,500 characters, about 600 tokens) of what matters now.
 Agents read that index at session start and search for the rest.
 
 `$S` below is the `scripts/` folder next to this file (in Claude Code, `${CLAUDE_SKILL_DIR}/scripts`).

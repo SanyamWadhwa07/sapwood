@@ -17,7 +17,7 @@ DEFAULTS = {
     "folder": "Sapwood",         # inside an existing vault; a vault made by setup uses its root ("")
     "cadence": "daily",          # session | hourly | daily
     "half_life_days": 7,
-    "index_chars": 6000,         # MEMORY.md budget, about 1,500 tokens
+    "index_chars": 2500,         # MEMORY.md budget, about 600 tokens, loaded in every session
     "project_chars": 1500,       # per-project block injected at session start
     "hot_max": 40,
     "archive_after_days": 180,
