@@ -121,13 +121,12 @@ main { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
 .note { color: var(--muted); margin: 8px 0 22px; }
 .bar { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 14px; margin-top: 10px;
   border-radius: 12px; font-weight: 500; isolation: isolate; }
-.bar::before { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(var(--v) * 1%); border-radius: 12px; z-index: -1;
+/* the fill stops short of the last 4.5rem, so every number sits on the card in ink */
+.bar::before { content: ""; position: absolute; inset: 0 auto 0 0; width: calc((100% - 4.5rem) * var(--v) / 100); border-radius: 12px; z-index: -1;
   background: color-mix(in srgb, var(--ink) 9%, transparent); transform-origin: left; }
 .bar.ours::before { background: var(--accent); }
-.bar.ours { color: var(--accent-ink); }
-.bar b { font-variant-numeric: tabular-nums; font-weight: 700; }
-.bar.ours b { color: var(--accent-ink); }
-.bar:not(.ours) b { color: var(--ink); }
+.bar.ours span { color: var(--accent-ink); max-width: calc((100% - 4.5rem) * var(--v) / 100); }
+.bar b { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--ink); }
 .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
 .facts > div { border: 1.5px solid var(--line); border-radius: 20px; padding: 22px; }
 .facts p { color: var(--muted); margin: 8px 0 0; font-size: 1rem; }
